@@ -166,6 +166,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     'You always press Send yourself.',
                     style: theme.textTheme.bodySmall,
                   ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Turned off Play Protect to install this? Turn "Scan apps with '
+                    'Play Protect" back on in the Play Store now. For the next update, '
+                    'uninstall this version first, then install the new APK.',
+                    style: theme.textTheme.bodySmall,
+                  ),
                 ],
               ),
             ),

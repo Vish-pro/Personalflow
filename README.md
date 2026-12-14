@@ -17,13 +17,18 @@ Android only, built with Flutter (app screens) and Kotlin (accessibility service
 
 ## Install and set up
 
-1. Open the APK on your phone and allow installing from your browser or Files app when asked.
-2. Open **Personal Flow** and do the four setup steps:
+1. **Updating?** Uninstall the old Personal Flow first (see *Signing* below), then open the new APK. You'll need to paste your key again.
+2. Open the APK on your phone and allow installing from your browser or Files app when asked.
+   - **"App blocked to protect your device" (Play Protect):** in India, Play Protect blocks APKs from a browser or Files app that ask for Accessibility, and offers no *Install anyway* button. Two ways round it:
+     - **From a PC (safest):** turn on USB debugging, then run `adb install personalflow-android.apk`. Play Protect stays on.
+     - **On the phone:** Play Store → profile icon → Play Protect → ⚙ → turn off *Scan apps with Play Protect*, install, then **turn it back on straight away**. If a later scan flags Personal Flow, you can choose to keep it.
+     - If you see *More details → Install anyway* instead, that's the simpler path.
+3. Open **Personal Flow** and do the four setup steps:
    1. **Read what Personal Flow reads** and tap *I agree*.
-   2. **Add your Gemini API key.** Get one free at Google AI Studio and paste it in. It's checked, then stored encrypted on the phone.
+   2. **Add your Gemini API key.** Get one free at Google AI Studio and paste it in. It's checked, then stored encrypted on the phone. The default model is `gemini-3.5-flash-lite`; if Google refuses a model for your key, the app tries `gemini-3.1-flash-lite` and `gemini-flash-lite-latest` and switches to the first that works. Errors show Google's own message.
    3. **Turn on Personal Flow in Accessibility.** If the switch is greyed out or says *Restricted setting*: App info → ⋮ → *Allow restricted settings*, then try again (Android 13+ does this for apps installed from an APK).
    4. **Allow the microphone** for voice typing.
-3. Tap **Try it here** for a sample chat, or open WhatsApp and tap the message box.
+4. Tap **Try it here** for a sample chat, or open WhatsApp and tap the message box.
 
 ## Privacy
 

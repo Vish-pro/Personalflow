@@ -93,10 +93,9 @@ class MainActivity : FlutterActivity() {
             result.success("Paste a key first.")
             return
         }
-        val model = Prefs.model(this)
         io.execute {
             val msg = try {
-                Assistant.testKey(this, k, model)
+                Assistant.testKey(this, k)
             } catch (e: FlowException) {
                 e.message ?: "That key didn't work."
             } catch (e: Exception) {

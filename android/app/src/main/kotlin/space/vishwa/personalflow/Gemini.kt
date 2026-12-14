@@ -8,7 +8,10 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** A problem worth showing to the user as is. */
-class FlowException(message: String) : Exception(message)
+open class FlowException(message: String) : Exception(message)
+
+/** The model name isn't served to this key (retired, renamed or never existed). */
+class ModelUnavailableException(val model: String, message: String) : FlowException(message)
 
 /**
  * Minimal client for the Gemini REST API. Calls go straight from the phone to
@@ -59,7 +62,11 @@ object Gemini {
             val code = conn.responseCode
             val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
                 ?.bufferedReader()?.use { it.readText() }.orEmpty()
-            if (code !in 200..299) throw FlowException(errorMessage(code, text))
+            if (code !in 200..299) {
+                val msg = errorMessage(code, text, model)
+                if (code == 404) throw ModelUnavailableException(model, msg)
+                throw FlowException(msg)
+            }
             return extractText(text)
         } catch (e: FlowException) {
             throw e
@@ -70,28 +77,48 @@ object Gemini {
         }
     }
 
-    private fun errorMessage(code: Int, body: String): String {
-        val detail = try {
-            JSONObject(body).optJSONObject("error")?.optString("message").orEmpty()
-        } catch (e: Exception) {
-            ""
+    /**
+     * Turns an HTTP error into a message for the user. Google's own error text is
+     * always appended, so a problem we didn't foresee is still readable on the phone.
+     */
+    internal fun errorMessage(code: Int, body: String, model: String): String {
+        var detail = ""
+        var reason = ""
+        try {
+            val err = JSONObject(body).optJSONObject("error")
+            detail = err?.optString("message").orEmpty()
+            val details = err?.optJSONArray("details")
+            if (details != null) {
+                for (i in 0 until details.length()) {
+                    val r = details.optJSONObject(i)?.optString("reason").orEmpty()
+                    if (r.isNotEmpty()) { reason = r; break }
+                }
+            }
+        } catch (_: Exception) {
         }
-        return when {
-            code == 400 && detail.contains("API key", ignoreCase = true) ->
-                "Gemini didn't accept your API key. Check it in Personal Flow settings."
-            code == 401 || code == 403 ->
-                "Gemini didn't accept your API key. Check it in Personal Flow settings."
+        val google = detail.trim().take(240).let { if (it.isEmpty()) "" else "\n\nGoogle says: $it" }
+        val lower = detail.lowercase()
+        val summary = when {
+            reason == "API_KEY_INVALID" || lower.contains("api key not valid") || lower.contains("api key expired") ->
+                "Google says this API key isn't valid. Copy it again from AI Studio, with no spaces."
+            lower.contains("leaked") ->
+                "Google has blocked this API key as leaked. Make a new key in AI Studio."
+            code == 403 && (lower.contains("has not been used") || lower.contains("is disabled") || reason == "SERVICE_DISABLED") ->
+                "The Gemini API isn't switched on for this key's Google Cloud project. A key made in AI Studio has it switched on."
+            code == 403 || code == 401 ->
+                "Google refused this API key."
             code == 404 ->
-                "Gemini doesn't know the model name in settings. Reset it to $DEFAULT."
+                "The model \"$model\" isn't available to your key."
             code == 429 ->
                 "You've hit your Gemini usage limit for now. Try again in a minute."
+            code == 400 && lower.contains("location") ->
+                "Gemini isn't offered in your region for this key."
             code >= 500 ->
                 "Gemini is busy right now. Try again in a moment."
             else -> "Gemini returned an error ($code)."
         }
+        return summary + google
     }
-
-    private const val DEFAULT = Prefs.DEFAULT_MODEL
 
     private fun extractText(body: String): String {
         val json = JSONObject(body)

@@ -43,7 +43,17 @@ object Prefs {
     const val MODEL = "model"
     const val APPS = "apps"
 
-    const val DEFAULT_MODEL = "gemini-2.5-flash-lite"
+    const val DEFAULT_MODEL = "gemini-3.5-flash-lite"
+
+    /**
+     * Tried in order when the chosen model is refused with a 404. Google closes
+     * older models to new keys (2.5 Flash-Lite returns 404 for keys made after
+     * the 3.x launch), so the app moves itself to the next cheap model.
+     */
+    val FALLBACK_MODELS = listOf("gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-flash-lite-latest")
+
+    /** Old defaults that saved settings may still hold; they now map to the current default. */
+    private val OLD_DEFAULTS = setOf("gemini-2.5-flash-lite", "gemini-2.0-flash-lite", "gemini-1.5-flash")
 
     /** Chat apps the bubble shows in until the user changes the list. */
     val DEFAULT_APPS = listOf(
@@ -68,8 +78,13 @@ object Prefs {
     fun voiceLang(ctx: Context) = prefs(ctx).getString(VOICE_LANG, "english") ?: "english"
 
     fun model(ctx: Context): String {
-        val m = prefs(ctx).getString(MODEL, null)?.trim().orEmpty()
+        val m = prefs(ctx).getString(MODEL, null)?.trim().orEmpty().removePrefix("models/")
+        if (m in OLD_DEFAULTS) return DEFAULT_MODEL
         return if (m.matches(Regex("[A-Za-z0-9._-]{3,80}"))) m else DEFAULT_MODEL
+    }
+
+    fun setModel(ctx: Context, model: String) {
+        prefs(ctx).edit().putString(MODEL, model).apply()
     }
 
     fun apps(ctx: Context): List<String> {

@@ -48,7 +48,7 @@ Rules:
             appendLine()
             appendLine("Return only JSON: {\"replies\": [\"...\", \"...\", \"...\"]}")
         }
-        val json = Gemini.parseJson(Gemini.generate(key(ctx), Prefs.model(ctx), prompt))
+        val json = Gemini.parseJson(generate(ctx, key(ctx), prompt))
         val arr = json.optJSONArray("replies") ?: throw FlowException("Gemini's answer was garbled. Try again.")
         val replies = (0 until arr.length()).map { arr.optString(it).trim() }.filter { it.isNotEmpty() }
         if (replies.isEmpty()) throw FlowException("Gemini had no suggestions. Try again.")
@@ -69,7 +69,7 @@ Rules:
             appendLine()
             appendLine("Return only JSON: {\"text\": \"<the full message>\"}")
         }
-        val json = Gemini.parseJson(Gemini.generate(key(ctx), Prefs.model(ctx), prompt, temperature = 0.6))
+        val json = Gemini.parseJson(generate(ctx, key(ctx), prompt, temperature = 0.6))
         return json.optString("text").trim().ifEmpty { throw FlowException("Gemini had nothing to add. Try again.") }
     }
 
@@ -88,14 +88,49 @@ Rules:
             appendLine()
             appendLine("Return only JSON: {\"text\": \"<the message>\"}")
         }
-        val json = Gemini.parseJson(Gemini.generate(key(ctx), Prefs.model(ctx), prompt, audio, mime, temperature = 0.3))
+        val json = Gemini.parseJson(generate(ctx, key(ctx), prompt, audio, mime, temperature = 0.3))
         return json.optString("text").trim().ifEmpty { throw FlowException("I didn't catch any speech. Try again, a little closer to the mic.") }
     }
 
     /** Small call used by the settings screen to check a key. */
-    fun testKey(ctx: Context, apiKey: String, model: String): String {
-        val text = Gemini.generate(apiKey, model, "Return only JSON: {\"ok\": true}", temperature = 0.0)
+    /** Checks the key; on success returns "ok", or "ok:<model>" if it had to switch models. */
+    fun testKey(ctx: Context, apiKey: String): String {
+        val before = Prefs.model(ctx)
+        val text = generate(ctx, apiKey, "Return only JSON: {\"ok\": true}", temperature = 0.0)
         Gemini.parseJson(text)
-        return "ok"
+        val after = Prefs.model(ctx)
+        return if (after == before) "ok" else "ok:$after"
+    }
+
+    /**
+     * Calls the model in settings. If Google answers 404 for it, tries the
+     * fallback models in turn and saves the first one that works.
+     */
+    private fun generate(
+        ctx: Context,
+        apiKey: String,
+        prompt: String,
+        audio: ByteArray? = null,
+        audioMime: String? = null,
+        temperature: Double = 0.8,
+    ): String {
+        val chosen = Prefs.model(ctx)
+        val first = try {
+            return Gemini.generate(apiKey, chosen, prompt, audio, audioMime, temperature)
+        } catch (e: ModelUnavailableException) {
+            e
+        }
+        for (m in Prefs.FALLBACK_MODELS) {
+            if (m == chosen) continue
+            try {
+                val out = Gemini.generate(apiKey, m, prompt, audio, audioMime, temperature)
+                Prefs.setModel(ctx, m)
+                return out
+            } catch (_: ModelUnavailableException) {
+            }
+        }
+        throw FlowException(
+            (first.message ?: "") + "\n\nI also tried ${Prefs.FALLBACK_MODELS.joinToString()}, and none is open to this key.",
+        )
     }
 }

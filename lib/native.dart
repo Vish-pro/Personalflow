@@ -58,7 +58,7 @@ class FlowSettings {
             .toList(),
       );
 
-  static const defaultModel = 'gemini-2.5-flash-lite';
+  static const defaultModel = 'gemini-3.5-flash-lite';
 
   final bool enabled;
   final String tone;

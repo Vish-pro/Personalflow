@@ -56,16 +56,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _busy = true;
       _keyMessage = 'Checking the key with Gemini…';
     });
+    final typedModel = _model.text.trim();
+    if (typedModel.isNotEmpty && typedModel != _s?.model) {
+      await _save({'model': typedModel});
+    }
     final result = await Native.testKey(key);
-    if (result == 'ok') {
+    final ok = result == 'ok' || result.startsWith('ok:');
+    if (ok) {
       await Native.setApiKey(key);
       _key.clear();
     }
     if (!mounted) return;
+    if (result.startsWith('ok:')) await _load();
+    if (!mounted) return;
     setState(() {
       _busy = false;
-      _hasKey = _hasKey || result == 'ok';
-      _keyMessage = result == 'ok' ? 'Key saved. It works.' : result;
+      _hasKey = _hasKey || ok;
+      _keyMessage = !ok
+          ? result
+          : result == 'ok'
+              ? 'Key saved. It works.'
+              : 'Key saved. It works with ${result.substring(3)}, so I '
+                  'switched the model to that.';
     });
   }
 
@@ -176,7 +188,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 if (_keyMessage != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
-                    child: Text(_keyMessage!),
+                    child: SelectableText(_keyMessage!),
                   ),
                 const SizedBox(height: 8),
                 Text(
