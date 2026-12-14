@@ -28,6 +28,7 @@ object Gemini {
         audio: ByteArray? = null,
         audioMime: String? = null,
         temperature: Double = 0.8,
+        schema: JSONObject? = null,
     ): String {
         val parts = JSONArray().put(JSONObject().put("text", prompt))
         if (audio != null && audioMime != null) {
@@ -46,7 +47,8 @@ object Gemini {
                 "generationConfig",
                 JSONObject()
                     .put("responseMimeType", "application/json")
-                    .put("temperature", temperature),
+                    .put("temperature", temperature)
+                    .apply { if (schema != null) put("responseSchema", schema) },
             )
 
         val conn = (URL(BASE + model + ":generateContent").openConnection() as HttpURLConnection).apply {
@@ -62,6 +64,10 @@ object Gemini {
             val code = conn.responseCode
             val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
                 ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code == 400 && schema != null && !text.contains("API key", ignoreCase = true)) {
+                // A model that rejects the schema still works without it.
+                return generate(apiKey, model, prompt, audio, audioMime, temperature, null)
+            }
             if (code !in 200..299) {
                 val msg = errorMessage(code, text, model)
                 if (code == 404) throw ModelUnavailableException(model, msg)

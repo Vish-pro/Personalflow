@@ -100,8 +100,9 @@ class FlowAccessibilityService : AccessibilityService(), Recorder.Listener {
         if (field == null) return ""
         if (field.isShowingHintText) return ""
         val t = field.text?.toString().orEmpty()
-        val hint = field.hintText?.toString()
-        return if (hint != null && t == hint) "" else t
+        // Some apps (WhatsApp included) report the grey "Message" placeholder as
+        // the box's text when it is empty; treat that as no draft.
+        return if (ChatParser.isPlaceholder(t, field.hintText?.toString())) "" else t
     }
 
     // ---------------------------------------------------------------- panel

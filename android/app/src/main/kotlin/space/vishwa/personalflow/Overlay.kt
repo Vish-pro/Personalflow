@@ -228,7 +228,11 @@ class Overlay(private val ctx: Context, private val cb: Callbacks) {
         content = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         val below = field.top < sh * 0.4
         val room = if (below) sh - field.bottom - dp(40) else field.top - dp(40)
-        val scroll = MaxHeightScrollView(ctx, max(dp(120), min(dp(320), room - dp(150)))).apply { addView(content) }
+        val scroll = MaxHeightScrollView(ctx, max(dp(190), min(dp(340), room - dp(150)))).apply {
+            isScrollbarFadingEnabled = false
+            isVerticalScrollBarEnabled = true
+            addView(content)
+        }
         root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
 
         val p = baseParams().apply {
