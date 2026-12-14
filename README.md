@@ -1,0 +1,67 @@
+# Personal Flow
+
+A floating ✦ bubble for Android that sits next to the text box in your chat apps.
+
+- **Replies:** tap the bubble and get 3 suggested replies based on the chat on screen.
+- **Complete:** type a few words, tap Complete, and it finishes the message.
+- **Speak:** talk in Kannada, Konkani, Hindi, English or a mix; get a clean message in English, Hinglish or the language you spoke.
+- **Tone:** Formal, Semi-formal, Casual, Friendly or Short, switchable in the bubble.
+
+It types the text into the box. You always press Send yourself. Modelled on how Superflow works, with reply suggestions added.
+
+Android only, built with Flutter (app screens) and Kotlin (accessibility service, bubble, voice).
+
+## Download
+
+[personalflow-android.apk](https://github.com/Vish-pro/personalflow/releases/latest/download/personalflow-android.apk) (latest build from `main`)
+
+## Install and set up
+
+1. Open the APK on your phone and allow installing from your browser or Files app when asked.
+2. Open **Personal Flow** and do the four setup steps:
+   1. **Read what Personal Flow reads** and tap *I agree*.
+   2. **Add your Gemini API key.** Get one free at Google AI Studio and paste it in. It's checked, then stored encrypted on the phone.
+   3. **Turn on Personal Flow in Accessibility.** If the switch is greyed out or says *Restricted setting*: App info → ⋮ → *Allow restricted settings*, then try again (Android 13+ does this for apps installed from an APK).
+   4. **Allow the microphone** for voice typing.
+3. Tap **Try it here** for a sample chat, or open WhatsApp and tap the message box.
+
+## Privacy
+
+- Nothing is read until you tap the bubble. Then only the visible messages in that one chat, the contact name and your draft are sent to Google Gemini with your key.
+- Voice clips are recorded only while the mic panel is open and deleted after sending.
+- Password, PIN and card fields are skipped. No chat history, no analytics, no server of its own.
+- On Gemini's free tier Google may use what you send to improve its products; a billed key avoids that.
+
+## How it works
+
+| Part | Where |
+|---|---|
+| Accessibility service: finds the focused text box, reads the chat on tap, types text | `android/app/src/main/kotlin/.../FlowAccessibilityService.kt` |
+| Bubble and panel (accessibility overlay, plain Android views) | `Overlay.kt` |
+| Chat reader (right side = Me, left side = Them, WhatsApp ids where available) | `ScreenReader.kt` |
+| Prompts and Gemini REST client | `Assistant.kt`, `Gemini.kt` |
+| Voice recording (short microphone foreground service) | `RecordService.kt` |
+| Settings and encrypted key (Android Keystore) | `Prefs.kt` |
+| Setup, tone, language, key and apps screens | `lib/` |
+
+Default model: `gemini-2.5-flash-lite` (changeable in settings).
+
+## Build
+
+```bash
+flutter pub get
+flutter test
+flutter build apk --release
+```
+
+CI (`.github/workflows/build.yml`) runs tests, builds the APK and publishes it to the release on every push to `main`.
+
+### Signing
+
+Without secrets the APK is signed with a throwaway debug key, so each new build has to be uninstalled before installing. To sign with your own key, add these repository secrets (same names as the finance app): `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`.
+
+## Not yet
+
+- Google Play: needs the accessibility declaration, a disclosure video, privacy policy and Data safety form.
+- Offline mode (Gemini Nano on supported phones) and offline voice.
+- Custom tones learned from your own writing.

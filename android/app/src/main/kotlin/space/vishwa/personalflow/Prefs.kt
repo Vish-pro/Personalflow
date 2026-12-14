@@ -1,0 +1,171 @@
+package space.vishwa.personalflow
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/** A tone the user can pick for replies and dictation. */
+data class Tone(val id: String, val label: String, val instruction: String)
+
+object Tones {
+    val all = listOf(
+        Tone("formal", "Formal", "Formal: polite, complete sentences, no slang and no emoji. Right for a client, a senior or an official."),
+        Tone("semi_formal", "Semi-formal", "Semi-formal: friendly but professional, clear and warm, light on slang, no emoji unless the chat already uses them."),
+        Tone("casual", "Casual", "Casual: relaxed, like texting a friend. Contractions are fine; an emoji only if the chat already uses them."),
+        Tone("friendly", "Friendly", "Warm and friendly: upbeat and kind, shows interest in the other person."),
+        Tone("short", "Short", "Short: as few words as possible, one line, still polite."),
+    )
+
+    fun byId(id: String?): Tone = all.firstOrNull { it.id == id } ?: all[1]
+}
+
+/**
+ * Settings shared by the Flutter screens (through MainActivity) and the
+ * accessibility service. Everything stays on the phone.
+ */
+object Prefs {
+    private const val FILE = "personalflow_settings"
+    private const val SECRET_FILE = "personalflow_secret"
+    private const val KEYSTORE_ALIAS = "personalflow_api_key"
+
+    const val CONSENT = "consent"
+    const val ENABLED = "enabled"
+    const val TONE = "tone"
+    const val REPLY_LANG = "replyLang"
+    const val VOICE_LANG = "voiceLang"
+    const val MODEL = "model"
+    const val APPS = "apps"
+
+    const val DEFAULT_MODEL = "gemini-2.5-flash-lite"
+
+    /** Chat apps the bubble shows in until the user changes the list. */
+    val DEFAULT_APPS = listOf(
+        "com.whatsapp",
+        "com.whatsapp.w4b",
+        "org.telegram.messenger",
+        "com.google.android.apps.messaging",
+        "com.samsung.android.messaging",
+        "com.google.android.gm",
+        "com.instagram.android",
+        "com.linkedin.android",
+        "com.Slack",
+    )
+
+    fun prefs(ctx: Context): SharedPreferences =
+        ctx.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+
+    fun consent(ctx: Context) = prefs(ctx).getBoolean(CONSENT, false)
+    fun enabled(ctx: Context) = prefs(ctx).getBoolean(ENABLED, true)
+    fun tone(ctx: Context): Tone = Tones.byId(prefs(ctx).getString(TONE, null))
+    fun replyLang(ctx: Context) = prefs(ctx).getString(REPLY_LANG, "match") ?: "match"
+    fun voiceLang(ctx: Context) = prefs(ctx).getString(VOICE_LANG, "english") ?: "english"
+
+    fun model(ctx: Context): String {
+        val m = prefs(ctx).getString(MODEL, null)?.trim().orEmpty()
+        return if (m.matches(Regex("[A-Za-z0-9._-]{3,80}"))) m else DEFAULT_MODEL
+    }
+
+    fun apps(ctx: Context): List<String> {
+        val raw = prefs(ctx).getString(APPS, null) ?: return DEFAULT_APPS
+        return raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+    }
+
+    fun setTone(ctx: Context, tone: Tone) = prefs(ctx).edit().putString(TONE, tone.id).apply()
+
+    fun removeApp(ctx: Context, pkg: String) {
+        prefs(ctx).edit().putString(APPS, apps(ctx).filter { it != pkg }.joinToString(",")).apply()
+    }
+
+    /** True when the bubble may appear in [pkg]. Our own app is always allowed, for the try-it screen. */
+    fun isAllowed(ctx: Context, pkg: String?): Boolean {
+        if (pkg == null) return false
+        if (pkg == ctx.packageName) return true
+        return apps(ctx).contains(pkg)
+    }
+
+    fun toMap(ctx: Context): Map<String, Any> = mapOf(
+        CONSENT to consent(ctx),
+        ENABLED to enabled(ctx),
+        TONE to tone(ctx).id,
+        REPLY_LANG to replyLang(ctx),
+        VOICE_LANG to voiceLang(ctx),
+        MODEL to model(ctx),
+        APPS to apps(ctx),
+        "hasKey" to (apiKey(ctx) != null),
+    )
+
+    fun update(ctx: Context, values: Map<*, *>) {
+        val e = prefs(ctx).edit()
+        for ((k, v) in values) {
+            when (k) {
+                CONSENT, ENABLED -> if (v is Boolean) e.putBoolean(k as String, v)
+                TONE -> if (v is String) e.putString(TONE, Tones.byId(v).id)
+                REPLY_LANG -> if (v in listOf("match", "english", "hinglish")) e.putString(REPLY_LANG, v as String)
+                VOICE_LANG -> if (v in listOf("english", "hinglish", "same")) e.putString(VOICE_LANG, v as String)
+                MODEL -> if (v is String) e.putString(MODEL, v.trim())
+                APPS -> if (v is List<*>) e.putString(
+                    APPS,
+                    v.filterIsInstance<String>()
+                        .map { it.trim() }
+                        .filter { it.matches(Regex("[A-Za-z0-9._]{3,150}")) }
+                        .distinct()
+                        .joinToString(","),
+                )
+            }
+        }
+        e.apply()
+    }
+
+    // ---- API key, encrypted with a key that never leaves the Android Keystore ----
+
+    private fun secretKey(): SecretKey {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getKey(KEYSTORE_ALIAS, null) as? SecretKey)?.let { return it }
+        val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        gen.init(
+            KeyGenParameterSpec.Builder(
+                KEYSTORE_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build(),
+        )
+        return gen.generateKey()
+    }
+
+    fun setApiKey(ctx: Context, key: String?) {
+        val sp = ctx.applicationContext.getSharedPreferences(SECRET_FILE, Context.MODE_PRIVATE)
+        val clean = key?.trim().orEmpty()
+        if (clean.isEmpty()) {
+            sp.edit().remove("k").apply()
+            return
+        }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey())
+        val payload = cipher.iv + cipher.doFinal(clean.toByteArray(Charsets.UTF_8))
+        sp.edit().putString("k", Base64.encodeToString(payload, Base64.NO_WRAP)).apply()
+    }
+
+    fun apiKey(ctx: Context): String? {
+        val sp = ctx.applicationContext.getSharedPreferences(SECRET_FILE, Context.MODE_PRIVATE)
+        val stored = sp.getString("k", null) ?: return null
+        return try {
+            val bytes = Base64.decode(stored, Base64.NO_WRAP)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, bytes, 0, 12))
+            String(cipher.doFinal(bytes, 12, bytes.size - 12), Charsets.UTF_8)
+        } catch (e: Exception) {
+            // Keystore key lost (e.g. backup restore); ask for the key again.
+            null
+        }
+    }
+}
