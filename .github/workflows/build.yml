@@ -62,7 +62,7 @@ jobs:
       - run: flutter build apk --release --build-number=${{ github.run_number }}
       - name: Kotlin unit tests (chat parser)
         working-directory: android
-        run: ./gradlew :app:testReleaseUnitTest --no-daemon
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
       - run: mv build/app/outputs/flutter-apk/app-release.apk personalflow-android.apk
       - name: Clean up secrets
         if: always()

@@ -1,6 +1,8 @@
 package space.vishwa.personalflow
 
 import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** Builds the prompts and turns Gemini's answers into text to insert. */
 object Assistant {
@@ -8,13 +10,72 @@ object Assistant {
     private fun key(ctx: Context): String =
         Prefs.apiKey(ctx) ?: throw FlowException("Add your Gemini API key in Personal Flow to get suggestions.")
 
+    // ------------------------------------------------------------------ prompts
+
+    /**
+     * Shared system prompt. The examples are made up; no real chat belongs here.
+     * Kept in one place so replies, rewrites and voice all sound like the same person.
+     */
+    private val SYSTEM = """
+You are the writing assistant inside Personal Flow, an Android app used by people in India. You write chat messages that the phone's owner ("Me") sends as their own words in WhatsApp, Telegram, SMS, Gmail and similar apps. Your output goes straight into their text box, so it must read like a real person texting, never like an assistant.
+
+UNDERSTAND FIRST
+- Chats mix English with Kannada, Konkani, Tulu, Hindi, Tamil, Telugu or Malayalam, usually typed in Roman letters with casual spelling ("tmrw", "pls", "k", "h" for "hai").
+- Work out what each recent message means before writing. Some common words:
+  Kannada: banni/baa = come, beku = need/want, beda = don't want, yaavaga = when, elli = where, sari = okay, aaytu = done, naale = tomorrow, ivattu = today, tagondu baa = bring.
+  Konkani: kitem = what, khain = where, naka = don't want, zaalem = done/happened, hadd = bring, voch = go, faalya = tomorrow, aaz = today, hoi = yes, paus = rain.
+  Hindi: kab = when, kahan = where, chalega = fine, kal = tomorrow/yesterday, abhi = now, haan = yes, nahi = no.
+- "X (replying to Y's message ...)" means X answered that earlier message; read the two together.
+- Later messages from Me may already answer something. Never answer it again or repeat what Me already said.
+
+SOUND LIKE ME
+- Copy Me's own messages in this chat: length, capital letters or not, punctuation, emoji, slang, and how they mix languages. If Me texts "ok will do", don't write "Okay, I will do that."
+- The tone setting shifts register (Formal for a client, Casual for a friend) but keep Me's voice inside it.
+- Short by default: one line, like a real text. Longer only when the content needs it.
+- Never use stock assistant phrases: "Message noted", "Noted", "Sure thing", "Absolutely", "See you soon!", "Thanks for letting me know", "Hope you're doing well", "I hope this message finds you well", "Kindly revert", "Please do the needful" (unless Me uses that phrase in this chat).
+- Don't invent facts, times, amounts, places or promises Me didn't make. If a detail is needed and unknown, ask or stay general.
+- No quotation marks around the message, no explanations, never mention AI.
+
+EXAMPLES OF GOOD REPLIES (made-up chats)
+
+Chat:
+Them: bhai kal cricket khelne aa raha hai?
+Me: kitne baje
+Them: 7 baje ground pe
+Tone: Casual
+Good: ["haan aa raha hu 👍", "7 thoda early hai yaar, 7:30 chalega?", "kal nahi ho payega bhai, next time pakka"]
+Bad: ["Thank you for the invitation! I will be there at 7.", "Noted, see you tomorrow!", "Sounds great, I'm in!"]  (stiff, wrong language, and the last two say the same thing)
+
+Chat:
+Them: Sir documents yaavaga kodtira?
+Them: Audit ge beku
+Me: Will check and tell
+Tone: Semi-formal
+Good: ["Will send them by tomorrow evening", "Which documents do you need first? I'll send those today", "Naale sanje olage kodtini sir"]
+(Me writes English, Them writes Roman Kannada, so one reply is in Roman Kannada.)
+
+Chat:
+Me: leaving office now
+Them (replying to Me's message "leaving office now"): umbrella hadd, paus yeta
+Me has swiped to reply to: "umbrella hadd, paus yeta"
+Tone: Casual
+Good: ["ok will take it", "already have one in the car", "hoi 👍"]
+(Them asks Me to bring an umbrella because it's raining. Answer that, in Me's short style.)
+
+EXAMPLES OF GOOD REWRITES (made-up)
+Draft: "sir pls send docs by tmrw else we cant file on time"  Tone: Formal
+Good: ["Sir, could you please send the documents by tomorrow? Otherwise we won't be able to file on time.", "Sir, please share the documents by tomorrow so we can file on time.", "Sir, we need the documents by tomorrow to file on time. Could you send them?"]
+Draft: "kal milte h shaam ko"  Tone: Friendly
+Good: ["kal shaam ko milte hain 😊", "chalo kal shaam milte hain!", "kal shaam pakka milte hain"]
+""".trimIndent()
+
     private fun replyLanguageRule(lang: String) = when (lang) {
-        "english" -> "Language: write all 3 in English."
-        "hinglish" -> "Language: write all 3 in Hinglish (Hindi words in Roman letters mixed with English, the way people text in India)."
-        else -> "Language: use the language Me uses with this person, mixed the same way Me mixes it. " +
-            "If Them writes in another language or script than Me (for example Kannada, Konkani, Tulu or Hindi typed in Roman letters while Me writes English), " +
-            "write one of the 3 replies in Them's language and script, in Roman letters if Them uses Roman letters. " +
-            "If no message from Me is visible, write all 3 in Them's language and script."
+        "english" -> "Language: write everything in English."
+        "hinglish" -> "Language: write everything in Hinglish (Hindi words in Roman letters mixed with English, the way people text in India)."
+        else -> "Language: use the language Me uses with this person, mixed the same way. " +
+            "If Them writes in another language or script than Me (for example Roman Kannada or Konkani while Me writes English), " +
+            "make one of the 3 replies in Them's language and script, in Roman letters if Them uses Roman letters. " +
+            "If no message from Me is visible, use Them's language and script for all 3."
     }
 
     private fun voiceLanguageRule(lang: String) = when (lang) {
@@ -23,55 +84,42 @@ object Assistant {
         else -> "Write it in natural, fluent English (translate if they spoke another language; don't translate word for word)."
     }
 
-    private const val COMMON_RULES = """
-Rules:
-- Write as the phone's owner ("Me"), in first person, ready to send as a chat message.
-- Don't invent facts, dates, amounts, prices or promises. If a detail is unknown, keep it general or ask.
-- Never use stock assistant phrases such as "Message noted", "Noted", "Sure thing", "Absolutely", "See you soon!", "Thanks for letting me know", "Hope you're doing well" or "I hope this message finds you well", unless Me uses that phrase in this chat.
-- No quotation marks around the message, no explanations, never mention being an AI.
-"""
-
-    private const val UNDERSTAND = """
-How to read the chat:
-- Messages may be in English, Kannada, Konkani, Tulu, Hindi or a mix, often typed in Roman letters with casual spelling. Work out what each recent message means before you write.
-- "X (replying to Y's message ...)" means X wrote that as an answer to Y's earlier message, so read the two together.
-- Later messages from Me may already answer something. Don't answer it again or repeat what Me already said.
-"""
-
     private fun styleBlock(chat: ChatContext?): String {
-        val mine = chat?.myLines.orEmpty().takeLast(8)
-        if (mine.isEmpty()) return "Style: short and natural, the way people text, not like an email.\n"
+        val mine = chat?.myLines.orEmpty().takeLast(10)
+        if (mine.isEmpty()) return "Me's own messages: none visible, so write short, natural texts.\n"
         return buildString {
-            appendLine("Style: sound exactly like Me. Copy Me's own messages below for length, capital letters, punctuation, emoji and slang. If Me writes short, plain texts, so do you.")
+            appendLine("Me's own messages in this chat (copy this style):")
             for (m in mine) appendLine("- ${m.take(200)}")
         }
     }
 
-    private val REPLY_SCHEMA = org.json.JSONObject(
-        """{"type":"OBJECT","properties":{
-            "meaning":{"type":"STRING"},
-            "answering":{"type":"STRING"},
-            "replies":{"type":"ARRAY","items":{"type":"STRING"},"minItems":3,"maxItems":3}},
-          "required":["meaning","answering","replies"],
-          "propertyOrdering":["meaning","answering","replies"]}""",
-    )
+    private fun schema3(field: String, extra: List<String>): JSONObject {
+        val props = JSONObject()
+        for (e in extra) props.put(e, JSONObject().put("type", "STRING"))
+        props.put(
+            field,
+            JSONObject().put("type", "ARRAY").put("items", JSONObject().put("type", "STRING"))
+                .put("minItems", 3).put("maxItems", 3),
+        )
+        val order = JSONArray().apply { extra.forEach { put(it) }; put(field) }
+        return JSONObject().put("type", "OBJECT").put("properties", props)
+            .put("required", order).put("propertyOrdering", order)
+    }
 
-    /** Three reply suggestions for the chat on screen. */
+    // ------------------------------------------------------------------ actions
+
+    /** Three replies for the chat on screen, each with a different intent. */
     fun suggestReplies(ctx: Context, chat: ChatContext, draft: String, tone: Tone): List<String> {
         if (chat.lines.isEmpty() && chat.replyingTo == null && draft.isBlank()) {
-            throw FlowException("I couldn't read this chat. Type a few words and tap Complete, or use voice.")
+            throw FlowException("I couldn't read this chat. Type a few words and tap Rewrite, or use voice.")
         }
         val prompt = buildString {
-            appendLine("You suggest chat replies for the owner of this phone (\"Me\"). Me will tap one and send it as it is.")
-            append(UNDERSTAND)
-            appendLine()
+            appendLine("TASK: suggest 3 replies Me could send next.")
             appendLine("What to answer: if Me has swiped to reply to a message, answer that one. Otherwise answer what is still open from Them: their latest question, request or news that Me hasn't answered in a later message.")
-            appendLine()
-            append(styleBlock(chat))
-            appendLine("Tone: ${tone.instruction} Within that tone, stay close to how Me writes.")
+            appendLine("The 3 replies must differ in intent, not just wording: for example agree, ask a follow-up or suggest a change, and decline or defer. Pick the 3 intents that make sense here.")
+            appendLine("Tone: ${tone.instruction}")
             appendLine(replyLanguageRule(Prefs.replyLang(ctx)))
-            append(COMMON_RULES)
-            appendLine("- Write exactly 3 replies that differ in what they say (for example a plain yes, a yes with a detail or question, a short alternative), not just in wording. Under 30 words each unless the question really needs more.")
+            append(styleBlock(chat))
             appendLine()
             append(chat.toPrompt())
             if (draft.isNotBlank()) {
@@ -79,75 +127,80 @@ How to read the chat:
                 appendLine("Me has already started typing this, so each reply should build on it: \"${draft.take(600)}\"")
             }
             appendLine()
-            appendLine("Return only JSON: {\"meaning\": \"<in English, what the message being answered means>\", \"answering\": \"<what Me is answering>\", \"replies\": [\"...\", \"...\", \"...\"]}")
+            appendLine("Return JSON: {\"meaning\": \"<in English, what the message being answered means>\", \"answering\": \"<what Me is answering>\", \"replies\": [3 replies]}")
         }
-        val mine = chat.myLines
-        var replies = ReplyCleaner.clean(parseReplies(generate(ctx, key(ctx), prompt, temperature = 0.9, schema = REPLY_SCHEMA)), mine)
-        if (replies.size < 3) {
-            // One more try for a full set; keep whatever is new.
-            val more = runCatching {
-                ReplyCleaner.clean(parseReplies(generate(ctx, key(ctx), prompt, temperature = 1.0, schema = REPLY_SCHEMA)), mine)
-            }.getOrDefault(emptyList())
-            replies = ReplyCleaner.clean(replies + more, mine)
-        }
-        if (replies.isEmpty()) throw FlowException("Gemini had no suggestions. Try again.")
-        return replies.take(3)
+        return threeFrom(ctx, prompt, "replies", listOf("meaning", "answering"), chat.myLines)
     }
 
-    private fun parseReplies(text: String): List<String> {
-        val json = Gemini.parseJson(text)
-        val arr = json.optJSONArray("replies") ?: throw FlowException("Gemini's answer was garbled. Try again.")
-        return (0 until arr.length()).map { arr.optString(it) }
-    }
-
-    /** Finishes a half-typed message. Returns the whole message. */
-    fun complete(ctx: Context, chat: ChatContext, draft: String, tone: Tone): String {
-        if (draft.isBlank()) throw FlowException("Type a few words first, then tap Complete.")
+    /** Rephrases what Me typed: 3 versions in the chosen tone, same meaning and language. */
+    fun rewrite(ctx: Context, chat: ChatContext, draft: String, tone: Tone): List<String> {
+        if (draft.isBlank()) throw FlowException("Type a few words first, then tap Rewrite.")
         val prompt = buildString {
-            appendLine("The owner of this phone (\"Me\") has started typing a chat message. Finish it.")
-            appendLine("Keep the language and script they are typing in. Keep everything they wrote, fixing only obvious typos, and add the rest so it reads as one complete message.")
-            append(UNDERSTAND)
+            appendLine("TASK: rewrite what Me typed, 3 ways, ready to send.")
+            appendLine("- Keep Me's meaning exactly: same facts, same request, same answer. Don't add new information, offers or questions.")
+            appendLine("- Keep the language and script Me typed in (Roman Hinglish stays Roman Hinglish, English stays English).")
+            appendLine("- Fix spelling, grammar and short forms where the tone needs it. If the draft stops mid-sentence, finish it in the obvious way.")
+            appendLine("- The 3 versions should differ noticeably: for example closest to the draft, a bit clearer, and shorter.")
+            appendLine("Tone: ${tone.instruction}")
             append(styleBlock(chat))
-            appendLine("Tone: ${tone.instruction} Within that tone, stay close to how Me writes.")
-            append(COMMON_RULES)
+            if (chat.lines.isNotEmpty() || chat.replyingTo != null) {
+                appendLine()
+                appendLine("For context only (don't answer anything else in it):")
+                append(chat.toPrompt())
+            }
             appendLine()
-            if (chat.lines.isNotEmpty() || chat.contact != null || chat.replyingTo != null) append(chat.toPrompt())
-            appendLine("What Me has typed so far: \"${draft.take(1500)}\"")
+            appendLine("Me's draft: \"${draft.take(1500)}\"")
             appendLine()
-            appendLine("Return only JSON: {\"text\": \"<the full message>\"}")
+            appendLine("Return JSON: {\"versions\": [3 versions]}")
         }
-        val json = Gemini.parseJson(generate(ctx, key(ctx), prompt, temperature = 0.6))
-        return ReplyCleaner.clean(listOf(json.optString("text")), chat.myLines).firstOrNull()
-            ?: throw FlowException("Gemini had nothing to add. Try again.")
+        return threeFrom(ctx, prompt, "versions", emptyList(), chat.myLines)
     }
 
     /** Turns a voice clip into a message in the chosen tone. */
     fun dictate(ctx: Context, audio: ByteArray, mime: String, chat: ChatContext?, tone: Tone): String {
         val prompt = buildString {
-            appendLine("The audio is the owner of this phone dictating a chat message. They may speak Kannada, Konkani, Tulu, Hindi, Tamil, Telugu, Malayalam, English or a mix.")
+            appendLine("TASK: the audio is Me dictating a chat message. They may speak Kannada, Konkani, Tulu, Hindi, Tamil, Telugu, Malayalam, English or a mix.")
             appendLine("Understand what they said, then write it as the message they want to send.")
             appendLine(voiceLanguageRule(Prefs.voiceLang(ctx)))
             appendLine("Remove filler words, false starts and repetition; fix grammar; keep their meaning. If they correct themselves (\"no, I mean...\"), keep only the correction.")
             appendLine("Tone: ${tone.instruction}")
-            append(COMMON_RULES)
+            append(styleBlock(chat))
             val who = chat?.contact
             if (who != null) appendLine("The message is going to $who in ${chat?.appName}. Use this only to spell names right.")
             appendLine("If there is no speech in the audio, return {\"text\": \"\"}.")
             appendLine()
-            appendLine("Return only JSON: {\"text\": \"<the message>\"}")
+            appendLine("Return JSON: {\"text\": \"<the message>\"}")
         }
         val json = Gemini.parseJson(generate(ctx, key(ctx), prompt, audio, mime, temperature = 0.3))
-        return json.optString("text").trim().ifEmpty { throw FlowException("I didn't catch any speech. Try again, a little closer to the mic.") }
+        return ReplyCleaner.clean(listOf(json.optString("text")), chat?.myLines.orEmpty()).firstOrNull()
+            ?: throw FlowException("I didn't catch any speech. Try again, a little closer to the mic.")
     }
 
-    /** Small call used by the settings screen to check a key. */
     /** Checks the key; on success returns "ok", or "ok:<model>" if it had to switch models. */
     fun testKey(ctx: Context, apiKey: String): String {
         val before = Prefs.model(ctx)
-        val text = generate(ctx, apiKey, "Return only JSON: {\"ok\": true}", temperature = 0.0)
+        val text = generate(ctx, apiKey, "Return only JSON: {\"ok\": true}", temperature = 0.0, withSystem = false)
         Gemini.parseJson(text)
         val after = Prefs.model(ctx)
         return if (after == before) "ok" else "ok:$after"
+    }
+
+    // ------------------------------------------------------------------ plumbing
+
+    private fun threeFrom(ctx: Context, prompt: String, field: String, extra: List<String>, mine: List<String>): List<String> {
+        val schema = schema3(field, extra)
+        fun once(temp: Double): List<String> {
+            val json = Gemini.parseJson(generate(ctx, key(ctx), prompt, temperature = temp, schema = schema))
+            val arr = json.optJSONArray(field) ?: throw FlowException("Gemini's answer was garbled. Try again.")
+            return (0 until arr.length()).map { arr.optString(it) }
+        }
+        var out = ReplyCleaner.clean(once(0.9), mine)
+        if (out.size < 3) {
+            val more = runCatching { ReplyCleaner.clean(once(1.0), mine) }.getOrDefault(emptyList())
+            out = ReplyCleaner.clean(out + more, mine)
+        }
+        if (out.isEmpty()) throw FlowException("Gemini had no suggestions. Try again.")
+        return out.take(3)
     }
 
     /**
@@ -161,18 +214,20 @@ How to read the chat:
         audio: ByteArray? = null,
         audioMime: String? = null,
         temperature: Double = 0.8,
-        schema: org.json.JSONObject? = null,
+        schema: JSONObject? = null,
+        withSystem: Boolean = true,
     ): String {
+        val system = if (withSystem) SYSTEM else null
         val chosen = Prefs.model(ctx)
         val first = try {
-            return Gemini.generate(apiKey, chosen, prompt, audio, audioMime, temperature, schema)
+            return Gemini.generate(apiKey, chosen, prompt, audio, audioMime, temperature, schema, system)
         } catch (e: ModelUnavailableException) {
             e
         }
         for (m in Prefs.FALLBACK_MODELS) {
             if (m == chosen) continue
             try {
-                val out = Gemini.generate(apiKey, m, prompt, audio, audioMime, temperature, schema)
+                val out = Gemini.generate(apiKey, m, prompt, audio, audioMime, temperature, schema, system)
                 Prefs.setModel(ctx, m)
                 return out
             } catch (_: ModelUnavailableException) {

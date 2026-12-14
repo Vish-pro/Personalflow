@@ -37,7 +37,7 @@ class FlowAccessibilityService : AccessibilityService(), Recorder.Listener {
     private var lastAction: Action = Action.REPLIES
     private var requestId = 0
 
-    enum class Action { REPLIES, COMPLETE, VOICE }
+    enum class Action { REPLIES, REWRITE, VOICE }
 
     private val evaluate = Runnable { evaluateFocus() }
 
@@ -114,7 +114,7 @@ class FlowAccessibilityService : AccessibilityService(), Recorder.Listener {
             if (lastAction != Action.VOICE) run(lastAction)
         }
         override fun onReplies() = run(Action.REPLIES)
-        override fun onComplete() = run(Action.COMPLETE)
+        override fun onComplete() = run(Action.REWRITE)
         override fun onSpeak() = startVoice()
         override fun onStopSpeaking() = Recorder.stop(this@FlowAccessibilityService)
         override fun onCancelSpeaking() {
@@ -156,28 +156,33 @@ class FlowAccessibilityService : AccessibilityService(), Recorder.Listener {
             overlay.showNeedsKey()
             return
         }
-        run(if (draft.isBlank()) Action.REPLIES else Action.COMPLETE)
+        run(if (draft.isBlank()) Action.REPLIES else Action.REWRITE)
     }
 
     private fun run(action: Action) {
         lastAction = action
         val ctx = chat ?: return
         val tone = Prefs.tone(this)
+        if (action == Action.REWRITE) {
+            // The user may have typed more since the panel opened.
+            val now = currentDraft(focusedField(try { rootInActiveWindow } catch (e: Exception) { null }))
+            if (now.isNotBlank()) draft = now
+        }
         val text = draft
         val id = ++requestId
-        overlay.showLoading(if (action == Action.COMPLETE) "Finishing your message…" else "Reading the chat…")
+        overlay.showLoading(if (action == Action.REWRITE) "Rewriting your message…" else "Reading the chat…")
         worker.execute {
             val result: Result<List<String>> = runCatching {
                 when (action) {
                     Action.REPLIES -> Assistant.suggestReplies(this, ctx, text, tone)
-                    Action.COMPLETE -> listOf(Assistant.complete(this, ctx, text, tone))
+                    Action.REWRITE -> Assistant.rewrite(this, ctx, text, tone)
                     Action.VOICE -> emptyList()
                 }
             }
             main.post {
                 if (id != requestId) return@post
                 result.fold(
-                    onSuccess = { overlay.showResults(it, if (action == Action.COMPLETE) "Tap to use" else "Tap a reply to use it") },
+                    onSuccess = { overlay.showResults(it, if (action == Action.REWRITE) "Tap a version to use it" else "Tap a reply to use it") },
                     onFailure = { overlay.showMessage(messageFor(it)) },
                 )
             }

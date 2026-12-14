@@ -40,7 +40,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     setState(() {
       _s = s;
       _hasKey = st.hasKey;
-      _model.text = s.model;
+      _model.text = s.customModel;
     });
   }
 
@@ -57,7 +57,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _keyMessage = 'Checking the key with Gemini…';
     });
     final typedModel = _model.text.trim();
-    if (typedModel.isNotEmpty && typedModel != _s?.model) {
+    if (typedModel.isNotEmpty && typedModel != _s?.customModel) {
       await _save({'model': typedModel});
     }
     final result = await Native.testKey(key);
@@ -198,13 +198,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   style: t.bodySmall,
                 ),
                 const Divider(height: 32),
-                Text('Model', style: t.titleMedium),
+                Text('Quality', style: t.titleMedium),
                 const SizedBox(height: 8),
+                SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(value: 'fast', label: Text('Fast')),
+                    ButtonSegment(value: 'balanced', label: Text('Balanced')),
+                    ButtonSegment(value: 'best', label: Text('Best')),
+                  ],
+                  selected: {s.quality},
+                  onSelectionChanged: (v) {
+                    _model.clear();
+                    _save({'quality': v.first});
+                  },
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  switch (s.quality) {
+                    'fast' => 'Gemini Flash-Lite: quickest and cheapest, simpler replies.',
+                    'best' => 'Gemini Pro: best writing, a little slower. Needs billing '
+                        'turned on for your key; the free tier refuses it.',
+                    _ => 'Gemini Flash: good replies at low cost. Recommended.',
+                  },
+                  style: t.bodySmall,
+                ),
+                Text('Using: ${s.model}', style: t.bodySmall),
+                const SizedBox(height: 12),
                 TextField(
                   controller: _model,
-                  decoration: InputDecoration(
-                    border: const OutlineInputBorder(),
-                    helperText: 'Default: ${FlowSettings.defaultModel}',
+                  decoration: const InputDecoration(
+                    border: OutlineInputBorder(),
+                    labelText: 'Custom model (optional)',
+                    helperText: 'Leave empty to follow the Quality setting.',
                   ),
                   onSubmitted: (v) => _save({'model': v}),
                 ),
@@ -212,10 +237,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   alignment: Alignment.centerRight,
                   child: TextButton(
                     onPressed: () {
-                      _model.text = FlowSettings.defaultModel;
-                      _save({'model': FlowSettings.defaultModel});
+                      _model.clear();
+                      _save({'quality': s.quality});
                     },
-                    child: const Text('Reset'),
+                    child: const Text('Clear'),
                   ),
                 ),
               ],

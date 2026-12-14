@@ -29,7 +29,12 @@ object Gemini {
         audioMime: String? = null,
         temperature: Double = 0.8,
         schema: JSONObject? = null,
+        system: String? = null,
+        plain: Boolean = false,
     ): String {
+        // Gemini 3 models work best at their default temperature with a little
+        // thinking; older models take an explicit temperature.
+        val gen3 = model.startsWith("gemini-3") || model.contains("latest")
         val parts = JSONArray().put(JSONObject().put("text", prompt))
         if (audio != null && audioMime != null) {
             parts.put(
@@ -41,20 +46,23 @@ object Gemini {
                 ),
             )
         }
+        val config = JSONObject().put("responseMimeType", "application/json")
+        if (!gen3 || plain) config.put("temperature", temperature)
+        if (gen3 && !plain && model.startsWith("gemini-3")) {
+            config.put("thinkingConfig", JSONObject().put("thinkingLevel", "low"))
+        }
+        if (schema != null && !plain) config.put("responseSchema", schema)
         val body = JSONObject()
             .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", parts)))
-            .put(
-                "generationConfig",
-                JSONObject()
-                    .put("responseMimeType", "application/json")
-                    .put("temperature", temperature)
-                    .apply { if (schema != null) put("responseSchema", schema) },
-            )
+            .put("generationConfig", config)
+        if (system != null) {
+            body.put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
+        }
 
         val conn = (URL(BASE + model + ":generateContent").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 15_000
-            readTimeout = 45_000
+            readTimeout = 60_000
             doOutput = true
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
             setRequestProperty("x-goog-api-key", apiKey)
@@ -64,9 +72,9 @@ object Gemini {
             val code = conn.responseCode
             val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
                 ?.bufferedReader()?.use { it.readText() }.orEmpty()
-            if (code == 400 && schema != null && !text.contains("API key", ignoreCase = true)) {
-                // A model that rejects the schema still works without it.
-                return generate(apiKey, model, prompt, audio, audioMime, temperature, null)
+            if (code == 400 && !plain && !text.contains("API key", ignoreCase = true)) {
+                // A model that rejects the schema or thinking setting still works without them.
+                return generate(apiKey, model, prompt, audio, audioMime, temperature, schema, system, plain = true)
             }
             if (code !in 200..299) {
                 val msg = errorMessage(code, text, model)

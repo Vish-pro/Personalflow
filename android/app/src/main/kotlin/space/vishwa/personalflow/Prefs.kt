@@ -43,19 +43,31 @@ object Prefs {
     const val MODEL = "model"
     const val APPS = "apps"
 
-    const val DEFAULT_MODEL = "gemini-3.5-flash-lite"
+    const val QUALITY = "quality"
+
+    /** Quality presets. Balanced is the default. */
+    val QUALITY_MODELS = mapOf(
+        "fast" to "gemini-3.5-flash-lite",
+        "balanced" to "gemini-3.8-flash",
+        "best" to "gemini-3.1-pro-preview",
+    )
+    const val DEFAULT_MODEL = "gemini-3.8-flash"
 
     /**
-     * Tried in order when the chosen model is refused with a 404. Google closes
-     * older models to new keys (2.5 Flash-Lite returns 404 for keys made after
-     * the 3.x launch), so the app moves itself to the next cheap model.
+     * Tried in order when the chosen model is refused with a 404 (retired for
+     * new keys, or not yet open to this key). Strongest first.
      */
-    val FALLBACK_MODELS = listOf("gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-flash-lite-latest")
+    val FALLBACK_MODELS = listOf(
+        "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.5-flash",
+        "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-flash-lite-latest",
+    )
 
-    /** Old defaults that saved settings may still hold; they now map to the current default. */
-    private val OLD_DEFAULTS = setOf("gemini-2.5-flash-lite", "gemini-2.0-flash-lite", "gemini-1.5-flash")
+    /** Model names that earlier versions saved automatically; they now follow the quality preset. */
+    private val OLD_DEFAULTS = setOf(
+        "gemini-2.5-flash-lite", "gemini-2.0-flash-lite", "gemini-1.5-flash",
+        "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-flash-lite-latest",
+    )
 
-    /** Chat apps the bubble shows in until the user changes the list. */
     val DEFAULT_APPS = listOf(
         "com.whatsapp",
         "com.whatsapp.w4b",
@@ -78,10 +90,17 @@ object Prefs {
     fun voiceLang(ctx: Context) = prefs(ctx).getString(VOICE_LANG, "english") ?: "english"
 
     fun model(ctx: Context): String {
+        val preset = QUALITY_MODELS[quality(ctx)] ?: DEFAULT_MODEL
         val m = prefs(ctx).getString(MODEL, null)?.trim().orEmpty().removePrefix("models/")
-        if (m in OLD_DEFAULTS) return DEFAULT_MODEL
-        return if (m.matches(Regex("[A-Za-z0-9._-]{3,80}"))) m else DEFAULT_MODEL
+        if (m.isEmpty() || (m in OLD_DEFAULTS && quality(ctx) == "balanced")) return preset
+        return if (m.matches(Regex("[A-Za-z0-9._-]{3,80}"))) m else preset
     }
+
+    fun quality(ctx: Context): String =
+        prefs(ctx).getString(QUALITY, "balanced").takeIf { it in QUALITY_MODELS } ?: "balanced"
+
+    /** The custom model name, if the user typed one (empty when following the preset). */
+    fun customModel(ctx: Context): String = prefs(ctx).getString(MODEL, null)?.trim().orEmpty()
 
     fun setModel(ctx: Context, model: String) {
         prefs(ctx).edit().putString(MODEL, model).apply()
@@ -112,6 +131,8 @@ object Prefs {
         REPLY_LANG to replyLang(ctx),
         VOICE_LANG to voiceLang(ctx),
         MODEL to model(ctx),
+        QUALITY to quality(ctx),
+        "customModel" to customModel(ctx),
         APPS to apps(ctx),
         "hasKey" to (apiKey(ctx) != null),
     )
@@ -125,6 +146,10 @@ object Prefs {
                 REPLY_LANG -> if (v in listOf("match", "english", "hinglish")) e.putString(REPLY_LANG, v as String)
                 VOICE_LANG -> if (v in listOf("english", "hinglish", "same")) e.putString(VOICE_LANG, v as String)
                 MODEL -> if (v is String) e.putString(MODEL, v.trim())
+                QUALITY -> if (v is String && v in QUALITY_MODELS) {
+                    e.putString(QUALITY, v)
+                    e.putString(MODEL, "") // a preset replaces any custom or fallback model
+                }
                 APPS -> if (v is List<*>) e.putString(
                     APPS,
                     v.filterIsInstance<String>()

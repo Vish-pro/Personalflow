@@ -44,6 +44,8 @@ class FlowSettings {
     required this.replyLang,
     required this.voiceLang,
     required this.model,
+    required this.quality,
+    required this.customModel,
     required this.apps,
   });
 
@@ -53,18 +55,22 @@ class FlowSettings {
         replyLang: (m['replyLang'] as String?) ?? 'match',
         voiceLang: (m['voiceLang'] as String?) ?? 'english',
         model: (m['model'] as String?) ?? defaultModel,
+        quality: (m['quality'] as String?) ?? 'balanced',
+        customModel: (m['customModel'] as String?) ?? '',
         apps: ((m['apps'] as List<Object?>?) ?? const <Object?>[])
             .whereType<String>()
             .toList(),
       );
 
-  static const defaultModel = 'gemini-3.5-flash-lite';
+  static const defaultModel = 'gemini-3.8-flash';
 
   final bool enabled;
   final String tone;
   final String replyLang;
   final String voiceLang;
   final String model;
+  final String quality;
+  final String customModel;
   final List<String> apps;
 }
 

@@ -220,7 +220,7 @@ class Overlay(private val ctx: Context, private val cb: Callbacks) {
         // Actions.
         val actions = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
         actions.addView(actionButton("Replies") { cb.onReplies() }, weighted())
-        actions.addView(actionButton("Complete") { cb.onComplete() }, weighted())
+        actions.addView(actionButton("Rewrite") { cb.onComplete() }, weighted())
         actions.addView(actionButton("🎙 Speak") { cb.onSpeak() }, weighted())
         root.addView(actions, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
 

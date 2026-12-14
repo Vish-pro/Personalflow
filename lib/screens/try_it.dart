@@ -42,7 +42,7 @@ class TryItScreen extends StatelessWidget {
                 const SizedBox(height: 16),
                 Text(
                   'Tap the box below. The ✦ bubble appears next to it. Tap it for '
-                  'replies, or type a few words and tap Complete, or tap Speak.',
+                  'replies, or type a few words and tap Rewrite, or tap Speak.',
                   style: Theme.of(context).textTheme.bodySmall,
                   textAlign: TextAlign.center,
                 ),
