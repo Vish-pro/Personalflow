@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-/// A fake chat laid out like WhatsApp, so the bubble has something to read.
+/// A sample chat layout to try the bubble on. The bubble never reads these messages.
 class TryItScreen extends StatelessWidget {
   const TryItScreen({super.key});
 
@@ -41,9 +41,9 @@ class TryItScreen extends StatelessWidget {
                   ),
                 const SizedBox(height: 16),
                 Text(
-                  'Tap the box below. The ✦ bubble appears next to it; drag it anywhere. '
-                  'Tap it, then Reply for answers to this chat, or type a few '
-                  'words and tap Rewrite, or tap Speak.',
+                  'Type a few words in the box below, like "can we move it to 4", '
+                  'then tap the ✦ bubble and Rewrite. Or tap Speak. Drag the '
+                  'bubble anywhere; it stays there.',
                   style: Theme.of(context).textTheme.bodySmall,
                   textAlign: TextAlign.center,
                 ),

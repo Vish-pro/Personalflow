@@ -60,17 +60,26 @@ jobs:
             echo "keyPassword=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
           } > android/key.properties
       - run: flutter build apk --release --build-number=${{ github.run_number }}
-      - name: Kotlin unit tests (chat parser)
+      - name: Kotlin unit tests
         working-directory: android
         run: ./gradlew :app:testDebugUnitTest --no-daemon
       - run: mv build/app/outputs/flutter-apk/app-release.apk personalflow-android.apk
+      - name: Record which key signed the APK
+        run: |
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs personalflow-android.apk | grep -E "certificate (DN|SHA-256 digest)" | head -2 > signer.txt
+          if grep -q "CN=Android Debug" signer.txt; then echo "key=temporary debug key" >> signer.txt; else echo "key=release key" >> signer.txt; fi
+          cat signer.txt
+          cat signer.txt >> "$GITHUB_STEP_SUMMARY"
       - name: Clean up secrets
         if: always()
         run: rm -f android/key.properties "$RUNNER_TEMP/release.jks"
       - uses: actions/upload-artifact@v4
         with:
           name: personalflow-android
-          path: personalflow-android.apk
+          path: |
+            personalflow-android.apk
+            signer.txt
           retention-days: 30
 
   release:
@@ -95,10 +104,16 @@ jobs:
           else
             TAG="v$(sed -n 's/^version: *\([^+]*\).*/\1/p' pubspec.yaml)"
           fi
+          SIGNED=$(sed -n 's/^key=//p' signer.txt)
+          FP=$(sed -n 's/.*SHA-256 digest: *//p' signer.txt)
+          NOTES="Android APK. Open personalflow-android.apk on your phone to install, then follow the setup steps in the app.
+
+          Signed with: ${SIGNED:-unknown} (certificate SHA-256 ${FP:-unknown}). Builds signed with the same release key install over each other."
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" personalflow-android.apk --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$TAG" --notes "$NOTES" --repo "$GITHUB_REPOSITORY"
           else
             gh release create "$TAG" personalflow-android.apk --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" --title "Personal Flow $TAG" --latest \
-              --notes "Android APK. Open personalflow-android.apk on your phone to install, then follow the setup steps in the app."
+              --notes "$NOTES"
           fi

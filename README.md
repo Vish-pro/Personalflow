@@ -2,14 +2,13 @@
 
 A floating ✦ bubble for Android that sits next to the text box in your chat apps.
 
-- **Reply mode:** tap the bubble and get 3 suggested replies in English, based on the chat on screen. The chat is read only at that tap.
-- **Rewrite mode:** type your message, tap Rewrite, and get 3 versions in the tone you pick. It never reads the chat.
+- **Rewrite:** type your message, tap the bubble, and get 3 versions in the tone you pick. It never reads the chat.
 - **Model switch:** Fast, Balanced or Best, right in the bubble.
 - **Movable bubble:** drag it anywhere; it stays there (reset it in Settings).
 - **Speak:** talk in Kannada, Konkani, Hindi, English or a mix; get a clean message in English, Hinglish or the language you spoke.
 - **Tone:** Formal, Semi-formal, Casual, Friendly or Short, switchable in the bubble.
 
-It types the text into the box. You always press Send yourself. Modelled on how Superflow works, with reply suggestions added.
+It types the text into the box. You always press Send yourself. Modelled on how Superflow works.
 
 Android only, built with Flutter (app screens) and Kotlin (accessibility service, bubble, voice).
 
@@ -34,8 +33,8 @@ Android only, built with Flutter (app screens) and Kotlin (accessibility service
 
 ## Privacy
 
-- Nothing is read until you tap the bubble. In Reply mode, the visible messages in that one chat, the contact name and your draft are sent to Google Gemini with your key. Rewrite sends only your draft; Speak sends only your voice clip.
-- The accessibility service still has to stay on: it only gets focus, tap and window events (not message text) to place the bubble, and it types the text you pick.
+- It never reads your chats. Rewrite sends only the text you typed in the box to Google Gemini with your key; Speak sends only your voice clip. Nothing is read until you tap.
+- The accessibility service still has to stay on: it gets only focus, tap and window events to place the bubble, reads the box you're typing in when you tap Rewrite, and types the version you pick.
 - Voice clips are recorded only while the mic panel is open and deleted after sending.
 - Password, PIN and card fields are skipped. No chat history, no analytics, no server of its own.
 - On Gemini's free tier Google may use what you send to improve its products; a billed key avoids that.
@@ -44,7 +43,7 @@ Android only, built with Flutter (app screens) and Kotlin (accessibility service
 
 | Part | Where |
 |---|---|
-| Accessibility service: finds the focused text box, reads the chat on tap, types text | `android/app/src/main/kotlin/.../FlowAccessibilityService.kt` |
+| Accessibility service: finds the focused text box, reads your draft on tap, types text | `android/app/src/main/kotlin/.../FlowAccessibilityService.kt` |
 | Bubble and panel (accessibility overlay, plain Android views) | `Overlay.kt` |
 | Chat reader (right side = Me, left side = Them, WhatsApp ids where available) | `ScreenReader.kt` |
 | Prompts and Gemini REST client | `Assistant.kt`, `Gemini.kt` |

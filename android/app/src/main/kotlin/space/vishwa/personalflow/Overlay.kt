@@ -39,7 +39,6 @@ class Overlay(private val ctx: Context, private val cb: Callbacks) {
         fun onBubbleTapped()
         fun onToneChosen(tone: Tone)
         fun onQualityChosen(quality: String)
-        fun onReply()
         fun onRewrite()
         fun onSpeak()
         fun onStopSpeaking()
@@ -62,8 +61,6 @@ class Overlay(private val ctx: Context, private val cb: Callbacks) {
     private lateinit var content: LinearLayout
     private lateinit var chipsRow: LinearLayout
     private lateinit var qualityRow: LinearLayout
-    private lateinit var modeCaption: TextView
-    private val modeButtons = mutableMapOf<String, TextView>()
     private var selectedTone: Tone = Tones.all[1]
     private var selectedQuality: String = "balanced"
     private var recordStart = 0L
@@ -147,7 +144,7 @@ class Overlay(private val ctx: Context, private val cb: Callbacks) {
                 setStroke(dp(2), Color.WHITE)
             }
             elevation = dp(6).toFloat()
-            contentDescription = "Personal Flow. Tap to open, drag to move."
+            contentDescription = "Personal Flow. Tap to rewrite or speak, drag to move."
         }
         val p = baseParams().apply {
             width = size; height = size
@@ -223,17 +220,12 @@ class Overlay(private val ctx: Context, private val cb: Callbacks) {
         header.addView(linkText("  ✕  ") { cb.onClose() })
         root.addView(header)
 
-        // Mode: Reply reads the chat on screen when tapped; Rewrite uses only the typed text.
+        // Actions. Neither reads the chat: Rewrite uses the text box, Speak uses the mic.
         val actions = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-        modeButtons.clear()
-        modeButtons["reply"] = actionButton("Reply") { cb.onReply() }
-        modeButtons["rewrite"] = actionButton("Rewrite") { cb.onRewrite() }
-        actions.addView(modeButtons["reply"], weighted())
-        actions.addView(modeButtons["rewrite"], weighted())
+        actions.addView(actionButton("Rewrite") { cb.onRewrite() }, weighted())
         actions.addView(actionButton("🎙 Speak") { cb.onSpeak() }, weighted())
         root.addView(actions, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
-        modeCaption = label("", 12f, textDim).apply { setPadding(dp(2), dp(4), 0, 0) }
-        root.addView(modeCaption)
+        root.addView(label("Uses only what you type or say. Never reads the chat.", 12f, textDim).apply { setPadding(dp(2), dp(4), 0, 0) })
 
         // Tone chips.
         chipsRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
@@ -281,19 +273,6 @@ class Overlay(private val ctx: Context, private val cb: Callbacks) {
             } else false
         }
         if (safe { wm.addView(root, p) }) panel = root
-    }
-
-    /** Highlights the active mode and says what it reads. */
-    fun showMode(mode: String) {
-        if (!isPanelShowing) return
-        for ((id, b) in modeButtons) {
-            (b.background as? GradientDrawable)?.setColor(if (id == mode) accent else cardBg)
-        }
-        modeCaption.text = when (mode) {
-            "rewrite" -> "Rewrite: uses only what you typed. Doesn't read the chat."
-            "voice" -> "Speak: uses only your voice. Doesn't read the chat."
-            else -> "Reply: reads this chat now, once, and suggests replies in English."
-        }
     }
 
     private fun renderQuality() {

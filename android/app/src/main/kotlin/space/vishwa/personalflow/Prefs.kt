@@ -17,7 +17,7 @@ data class Tone(val id: String, val label: String, val instruction: String)
 object Tones {
     val all = listOf(
         Tone("formal", "Formal", "Formal: polite, complete sentences, no slang and no emoji. Right for a client, a senior or an official."),
-        Tone("semi_formal", "Semi-formal", "Semi-formal: friendly but professional, clear and warm, light on slang, no emoji unless the chat already uses them."),
+        Tone("semi_formal", "Semi-formal", "Semi-formal: friendly but professional, clear and warm, light on slang, no emoji unless the draft already uses them."),
         Tone("casual", "Casual", "Casual: relaxed, like texting a friend. Contractions are fine; an emoji only if the chat already uses them."),
         Tone("friendly", "Friendly", "Warm and friendly: upbeat and kind, shows interest in the other person."),
         Tone("short", "Short", "Short: as few words as possible, one line, still polite."),
@@ -38,13 +38,11 @@ object Prefs {
     const val CONSENT = "consent"
     const val ENABLED = "enabled"
     const val TONE = "tone"
-    const val REPLY_LANG = "replyLang"
     const val VOICE_LANG = "voiceLang"
     const val MODEL = "model"
     const val APPS = "apps"
 
     const val QUALITY = "quality"
-    const val MODE = "mode"
     private const val BUBBLE_X = "bubbleX"
     private const val BUBBLE_Y = "bubbleY"
 
@@ -89,7 +87,6 @@ object Prefs {
     fun consent(ctx: Context) = prefs(ctx).getBoolean(CONSENT, false)
     fun enabled(ctx: Context) = prefs(ctx).getBoolean(ENABLED, true)
     fun tone(ctx: Context): Tone = Tones.byId(prefs(ctx).getString(TONE, null))
-    fun replyLang(ctx: Context) = prefs(ctx).getString(REPLY_LANG, "english") ?: "english"
     fun voiceLang(ctx: Context) = prefs(ctx).getString(VOICE_LANG, "english") ?: "english"
 
     fun model(ctx: Context): String {
@@ -115,10 +112,6 @@ object Prefs {
     }
 
     fun setTone(ctx: Context, tone: Tone) = prefs(ctx).edit().putString(TONE, tone.id).apply()
-
-    /** Last mode picked in the bubble: "reply" (reads the chat on tap) or "rewrite" (typed text only). */
-    fun mode(ctx: Context): String = if (prefs(ctx).getString(MODE, "reply") == "rewrite") "rewrite" else "reply"
-    fun setMode(ctx: Context, mode: String) = prefs(ctx).edit().putString(MODE, if (mode == "rewrite") "rewrite" else "reply").apply()
 
     fun setQuality(ctx: Context, q: String) {
         if (q in QUALITY_MODELS) prefs(ctx).edit().putString(QUALITY, q).putString(MODEL, "").apply()
@@ -151,14 +144,12 @@ object Prefs {
         CONSENT to consent(ctx),
         ENABLED to enabled(ctx),
         TONE to tone(ctx).id,
-        REPLY_LANG to replyLang(ctx),
         VOICE_LANG to voiceLang(ctx),
         MODEL to model(ctx),
         QUALITY to quality(ctx),
         "customModel" to customModel(ctx),
         APPS to apps(ctx),
         "hasKey" to (apiKey(ctx) != null),
-        MODE to mode(ctx),
         "bubbleMoved" to (bubblePos(ctx) != null),
     )
 
@@ -168,14 +159,12 @@ object Prefs {
             when (k) {
                 CONSENT, ENABLED -> if (v is Boolean) e.putBoolean(k as String, v)
                 TONE -> if (v is String) e.putString(TONE, Tones.byId(v).id)
-                REPLY_LANG -> if (v in listOf("match", "english", "hinglish")) e.putString(REPLY_LANG, v as String)
                 VOICE_LANG -> if (v in listOf("english", "hinglish", "same")) e.putString(VOICE_LANG, v as String)
                 MODEL -> if (v is String) e.putString(MODEL, v.trim())
                 QUALITY -> if (v is String && v in QUALITY_MODELS) {
                     e.putString(QUALITY, v)
                     e.putString(MODEL, "") // a preset replaces any custom or fallback model
                 }
-                MODE -> if (v is String) e.putString(MODE, if (v == "rewrite") "rewrite" else "reply")
                 "resetBubble" -> if (v == true) e.remove(BUBBLE_X).remove(BUBBLE_Y)
                 APPS -> if (v is List<*>) e.putString(
                     APPS,

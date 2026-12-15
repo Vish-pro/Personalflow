@@ -18,9 +18,9 @@ import java.util.concurrent.Executors
 
 /**
  * Watches for a focused text box in an allowed app and shows the bubble.
- * The chat on screen is read only in Reply mode, once per tap. Rewrite and
- * Speak never read it. Text is typed only when the user taps a suggestion,
- * and nothing is ever sent for them.
+ * It never reads the chat: Rewrite uses only the text in the box, and Speak
+ * uses only the voice clip. Text is typed only when the user taps a
+ * suggestion, and nothing is ever sent for them.
  */
 class FlowAccessibilityService : AccessibilityService(), Recorder.Listener {
 
@@ -32,13 +32,11 @@ class FlowAccessibilityService : AccessibilityService(), Recorder.Listener {
     private var targetPkg: String? = null
     private var fieldBounds = Rect()
 
-    /** Chat read on the last Reply tap (Reply mode only), reused for tone or model changes. */
-    private var chat: ChatContext? = null
     private var draft: String = ""
-    private var lastAction: Action = Action.REPLIES
+    private var lastAction: Action = Action.REWRITE
     private var requestId = 0
 
-    enum class Action { REPLIES, REWRITE, VOICE }
+    enum class Action { REWRITE, VOICE }
 
     private val evaluate = Runnable { evaluateFocus() }
 
@@ -102,7 +100,7 @@ class FlowAccessibilityService : AccessibilityService(), Recorder.Listener {
         val t = field.text?.toString().orEmpty()
         // Some apps (WhatsApp included) report the grey "Message" placeholder as
         // the box's text when it is empty; treat that as no draft.
-        return if (ChatParser.isPlaceholder(t, field.hintText?.toString())) "" else t
+        return if (Draft.isPlaceholder(t, field.hintText?.toString())) "" else t
     }
 
     // ---------------------------------------------------------------- panel
@@ -117,7 +115,6 @@ class FlowAccessibilityService : AccessibilityService(), Recorder.Listener {
             Prefs.setQuality(this@FlowAccessibilityService, quality)
             rerun()
         }
-        override fun onReply() = run(Action.REPLIES, readChat = true)
         override fun onRewrite() = run(Action.REWRITE)
         override fun onSpeak() = startVoice()
         override fun onStopSpeaking() = Recorder.stop(this@FlowAccessibilityService)
@@ -137,7 +134,7 @@ class FlowAccessibilityService : AccessibilityService(), Recorder.Listener {
             if (pkg == packageName) return
             Prefs.removeApp(this@FlowAccessibilityService, pkg)
             overlay.hideAll()
-            toast("Personal Flow won't show in ${ScreenReader.appName(pkg)}. Turn it back on in the app.")
+            toast("Personal Flow won't show in ${appName(pkg)}. Turn it back on in the app.")
         }
         override fun onOpenApp() {
             overlay.hideAll()
@@ -149,82 +146,48 @@ class FlowAccessibilityService : AccessibilityService(), Recorder.Listener {
     }
 
     private fun openPanel() {
-        val root = try { rootInActiveWindow } catch (e: Exception) { null }
-        val field = focusedField(root)
+        val field = focusedField(try { rootInActiveWindow } catch (e: Exception) { null })
         field?.getBoundsInScreen(fieldBounds)
-        chat = null
-        draft = currentDraft(field) // only the text box, not the chat
+        draft = currentDraft(field) // only the text box, never the chat
         overlay.showPanel(Rect(fieldBounds), Prefs.tone(this), Prefs.quality(this), canHideHere = targetPkg != packageName)
-        val mode = Prefs.mode(this)
-        overlay.showMode(mode)
         if (Prefs.apiKey(this) == null) {
             overlay.showNeedsKey()
             return
         }
-        if (mode == "rewrite") {
-            lastAction = Action.REWRITE
-            if (draft.isBlank()) overlay.showMessage("Type your message in the box, then tap Rewrite. Or tap Reply to get replies to this chat.")
-            else run(Action.REWRITE)
-        } else {
-            run(Action.REPLIES, readChat = true)
-        }
+        lastAction = Action.REWRITE
+        if (draft.isBlank()) overlay.showMessage("Type your message in the box, then tap Rewrite. Or tap Speak and say it.")
+        else run(Action.REWRITE)
     }
 
-    /** Runs the last action again after a tone or model change, reusing what was already read. */
+    /** Runs Rewrite again after a tone or model change. */
     private fun rerun() {
-        if (!overlay.isPanelShowing || Prefs.apiKey(this) == null) return
-        when (lastAction) {
-            Action.REPLIES -> run(Action.REPLIES, readChat = chat == null)
-            Action.REWRITE -> run(Action.REWRITE)
-            Action.VOICE -> Unit
-        }
+        if (overlay.isPanelShowing && Prefs.apiKey(this) != null && lastAction == Action.REWRITE) run(Action.REWRITE)
     }
 
-    private fun run(action: Action, readChat: Boolean = false) {
+    private fun run(action: Action) {
+        if (action != Action.REWRITE) return
         lastAction = action
         if (Prefs.apiKey(this) == null) {
             overlay.showNeedsKey()
             return
         }
-        Prefs.setMode(this, if (action == Action.REWRITE) "rewrite" else "reply")
-        overlay.showMode(if (action == Action.REWRITE) "rewrite" else "reply")
-        val tone = Prefs.tone(this)
-        val root = try { rootInActiveWindow } catch (e: Exception) { null }
-        val field = focusedField(root)
         // The user may have typed more since the panel opened.
-        val now = currentDraft(field)
-        if (now.isNotBlank() || field != null) draft = now
-        var ctx: ChatContext? = null
-        if (action == Action.REPLIES) {
-            if (readChat || chat == null) {
-                // Reply mode: read the chat on screen now, once, because the user tapped.
-                field?.getBoundsInScreen(fieldBounds)
-                val (w, h) = overlay.screenSize()
-                chat = ScreenReader.read(root, field, w, h)
-            }
-            ctx = chat ?: return
-        } else {
-            chat = null // Rewrite never uses the chat
-            if (draft.isBlank()) {
-                overlay.showMessage("Type your message in the box first, then tap Rewrite.")
-                return
-            }
+        val field = focusedField(try { rootInActiveWindow } catch (e: Exception) { null })
+        if (field != null) draft = currentDraft(field)
+        if (draft.isBlank()) {
+            overlay.showMessage("Type your message in the box first, then tap Rewrite.")
+            return
         }
         val text = draft
+        val tone = Prefs.tone(this)
         val id = ++requestId
-        overlay.showLoading(if (action == Action.REWRITE) "Rewriting your message…" else "Reading the chat…")
+        overlay.showLoading("Rewriting your message…")
         worker.execute {
-            val result: Result<List<String>> = runCatching {
-                when (action) {
-                    Action.REPLIES -> Assistant.suggestReplies(this, ctx!!, text, tone)
-                    Action.REWRITE -> Assistant.rewrite(this, text, tone)
-                    Action.VOICE -> emptyList()
-                }
-            }
+            val result = runCatching { Assistant.rewrite(this, text, tone) }
             main.post {
                 if (id != requestId) return@post
                 result.fold(
-                    onSuccess = { overlay.showResults(it, if (action == Action.REWRITE) "Tap a version to use it" else "Tap a reply to use it") },
+                    onSuccess = { overlay.showResults(it, "Tap a version to use it") },
                     onFailure = { overlay.showMessage(messageFor(it)) },
                 )
             }
@@ -236,7 +199,6 @@ class FlowAccessibilityService : AccessibilityService(), Recorder.Listener {
     private fun startVoice() {
         lastAction = Action.VOICE
         requestId++
-        overlay.showMode("voice")
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             overlay.showMessage("Allow the microphone in Personal Flow first (Setup, step 4).", showOpenApp = true)
             return
@@ -263,7 +225,7 @@ class FlowAccessibilityService : AccessibilityService(), Recorder.Listener {
             val result = runCatching {
                 val bytes = file.readBytes()
                 file.delete() // the clip lives only until it's sent
-                Assistant.dictate(this, bytes, Recorder.MIME, null, tone) // voice never reads the chat
+                Assistant.dictate(this, bytes, Recorder.MIME, tone)
             }
             main.post {
                 if (id != requestId) return@post
@@ -333,7 +295,25 @@ class FlowAccessibilityService : AccessibilityService(), Recorder.Listener {
     private fun messageFor(t: Throwable): String =
         if (t is FlowException) t.message ?: "Something went wrong." else "Something went wrong. Try again."
 
+    private fun appName(pkg: String): String = APP_NAMES[pkg] ?: try {
+        packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+    } catch (e: Exception) {
+        "this app"
+    }
+
     companion object {
+        private val APP_NAMES = mapOf(
+            "com.whatsapp" to "WhatsApp",
+            "com.whatsapp.w4b" to "WhatsApp Business",
+            "org.telegram.messenger" to "Telegram",
+            "com.google.android.apps.messaging" to "Messages",
+            "com.samsung.android.messaging" to "Samsung Messages",
+            "com.google.android.gm" to "Gmail",
+            "com.instagram.android" to "Instagram",
+            "com.linkedin.android" to "LinkedIn",
+            "com.Slack" to "Slack",
+        )
+
         @Volatile
         var instance: FlowAccessibilityService? = null
     }

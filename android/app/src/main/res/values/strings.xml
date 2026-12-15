@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="accessibility_description">Personal Flow shows a small bubble next to the text box in the chat apps you choose. Only when you tap the bubble does it read the messages on screen in that chat and send them to Google Gemini to suggest replies, and it types the reply you pick into the box. It never reads password fields and never sends a message for you.</string>
+    <string name="accessibility_description">Personal Flow shows a small bubble next to the text box in the apps you choose. It never reads your chats. When you tap Rewrite, it reads only the text you typed in that box and sends it to Google Gemini with your own key to rephrase it; Speak sends only your voice clip. It types the version you pick into the box, never reads password fields and never sends a message for you.</string>
 </resources>

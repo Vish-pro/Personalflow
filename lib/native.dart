@@ -41,7 +41,6 @@ class FlowSettings {
   const FlowSettings({
     required this.enabled,
     required this.tone,
-    required this.replyLang,
     required this.voiceLang,
     required this.model,
     required this.quality,
@@ -53,7 +52,6 @@ class FlowSettings {
   factory FlowSettings.fromMap(Map<Object?, Object?> m) => FlowSettings(
         enabled: m['enabled'] != false,
         tone: (m['tone'] as String?) ?? 'semi_formal',
-        replyLang: (m['replyLang'] as String?) ?? 'english',
         voiceLang: (m['voiceLang'] as String?) ?? 'english',
         model: (m['model'] as String?) ?? defaultModel,
         quality: (m['quality'] as String?) ?? 'balanced',
@@ -69,7 +67,6 @@ class FlowSettings {
   final bool enabled;
   final String tone;
   final bool bubbleMoved;
-  final String replyLang;
   final String voiceLang;
   final String model;
   final String quality;

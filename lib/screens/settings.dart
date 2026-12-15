@@ -120,20 +120,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Text('You can switch tone in the bubble too; it remembers your last pick.',
                     style: t.bodySmall),
                 const SizedBox(height: 20),
-                Text('Reply mode writes in', style: t.titleMedium),
-                Text('It still understands Kannada, Konkani and Hindi chats.', style: t.bodySmall),
-                RadioGroup<String>(
-                  groupValue: s.replyLang,
-                  onChanged: (v) => _save({'replyLang': v}),
-                  child: const Column(
-                    children: [
-                      RadioListTile(value: 'english', title: Text('English')),
-                      RadioListTile(value: 'match', title: Text('Match the chat')),
-                      RadioListTile(value: 'hinglish', title: Text('Hinglish')),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
                 Text('Voice typing writes in', style: t.titleMedium),
                 Text('Speak Kannada, Konkani, Hindi, English or a mix.', style: t.bodySmall),
                 RadioGroup<String>(
@@ -216,10 +202,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const SizedBox(height: 6),
                 Text(
                   switch (s.quality) {
-                    'fast' => 'Gemini Flash-Lite: quickest and cheapest, simpler replies.',
+                    'fast' => 'Gemini Flash-Lite: quickest and cheapest, simpler rewrites.',
                     'best' => 'Gemini Pro: best writing, a little slower. Needs billing '
                         'turned on for your key; the free tier refuses it.',
-                    _ => 'Gemini Flash: good replies at low cost. Recommended.',
+                    _ => 'Gemini Flash: good rewrites at low cost. Recommended.',
                   },
                   style: t.bodySmall,
                 ),

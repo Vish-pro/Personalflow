@@ -161,7 +161,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    'Personal Flow reads a chat only when you tap Reply in the bubble, '
+                    'Personal Flow never reads your chats, only the text you type when you tap Rewrite, '
                     'skips password fields, and never sends a message for you. '
                     'You always press Send yourself.',
                     style: theme.textTheme.bodySmall,
@@ -200,7 +200,7 @@ class _StatusCard extends StatelessWidget {
       title = 'Ready';
       body = status.mic
           ? 'Open a chat and tap the text box. The ✦ bubble appears next to it.'
-          : 'Replies work. Allow the microphone to use voice typing too.';
+          : 'Rewrite works. Allow the microphone to use voice typing too.';
     } else {
       title = left == 1 ? '1 step left' : '$left steps left';
       body = 'Finish setup below and the bubble will show in your chat apps.';
