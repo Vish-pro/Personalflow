@@ -70,7 +70,7 @@ Good: ["kal shaam ko milte hain 😊", "chalo kal shaam milte hain!", "kal shaam
 """.trimIndent()
 
     private fun replyLanguageRule(lang: String) = when (lang) {
-        "english" -> "Language: write everything in English."
+        "english" -> "Language: write all 3 replies in English, even if the chat is in Kannada, Konkani, Hindi or a mix. Understand the chat in its own language, then answer in simple, natural English."
         "hinglish" -> "Language: write everything in Hinglish (Hindi words in Roman letters mixed with English, the way people text in India)."
         else -> "Language: use the language Me uses with this person, mixed the same way. " +
             "If Them writes in another language or script than Me (for example Roman Kannada or Konkani while Me writes English), " +
@@ -132,28 +132,26 @@ Good: ["kal shaam ko milte hain 😊", "chalo kal shaam milte hain!", "kal shaam
         return threeFrom(ctx, prompt, "replies", listOf("meaning", "answering"), chat.myLines)
     }
 
-    /** Rephrases what Me typed: 3 versions in the chosen tone, same meaning and language. */
-    fun rewrite(ctx: Context, chat: ChatContext, draft: String, tone: Tone): List<String> {
-        if (draft.isBlank()) throw FlowException("Type a few words first, then tap Rewrite.")
+    /**
+     * Rephrases what Me typed: 3 versions in the chosen tone, same meaning and language.
+     * Uses only the typed text, never the chat on screen.
+     */
+    fun rewrite(ctx: Context, draft: String, tone: Tone): List<String> {
+        if (draft.isBlank()) throw FlowException("Type your message in the box first, then tap Rewrite.")
         val prompt = buildString {
             appendLine("TASK: rewrite what Me typed, 3 ways, ready to send.")
             appendLine("- Keep Me's meaning exactly: same facts, same request, same answer. Don't add new information, offers or questions.")
             appendLine("- Keep the language and script Me typed in (Roman Hinglish stays Roman Hinglish, English stays English).")
             appendLine("- Fix spelling, grammar and short forms where the tone needs it. If the draft stops mid-sentence, finish it in the obvious way.")
             appendLine("- The 3 versions should differ noticeably: for example closest to the draft, a bit clearer, and shorter.")
+            appendLine("- You can't see the chat, so don't guess who it's for or answer anything beyond the draft.")
             appendLine("Tone: ${tone.instruction}")
-            append(styleBlock(chat))
-            if (chat.lines.isNotEmpty() || chat.replyingTo != null) {
-                appendLine()
-                appendLine("For context only (don't answer anything else in it):")
-                append(chat.toPrompt())
-            }
             appendLine()
             appendLine("Me's draft: \"${draft.take(1500)}\"")
             appendLine()
             appendLine("Return JSON: {\"versions\": [3 versions]}")
         }
-        return threeFrom(ctx, prompt, "versions", emptyList(), chat.myLines)
+        return threeFrom(ctx, prompt, "versions", emptyList(), emptyList())
     }
 
     /** Turns a voice clip into a message in the chosen tone. */

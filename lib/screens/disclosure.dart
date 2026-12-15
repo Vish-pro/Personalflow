@@ -45,9 +45,10 @@ class _DisclosureScreenState extends State<DisclosureScreen> {
           ),
           const _Point(
             icon: Icons.touch_app_outlined,
-            text: 'When you tap the bubble, it reads the messages visible on '
+            text: 'In Reply mode, when you tap, it reads the messages visible on '
                 'screen in that one chat, plus the contact\'s name and what you '
-                'have typed. Nothing is read before you tap.',
+                'have typed. Rewrite and Speak read only what you typed or said, '
+                'never the chat. Nothing is read before you tap.',
           ),
           const _Point(
             icon: Icons.cloud_upload_outlined,

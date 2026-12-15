@@ -2,8 +2,10 @@
 
 A floating ✦ bubble for Android that sits next to the text box in your chat apps.
 
-- **Replies:** tap the bubble and get 3 suggested replies based on the chat on screen.
-- **Complete:** type a few words, tap Complete, and it finishes the message.
+- **Reply mode:** tap the bubble and get 3 suggested replies in English, based on the chat on screen. The chat is read only at that tap.
+- **Rewrite mode:** type your message, tap Rewrite, and get 3 versions in the tone you pick. It never reads the chat.
+- **Model switch:** Fast, Balanced or Best, right in the bubble.
+- **Movable bubble:** drag it anywhere; it stays there (reset it in Settings).
 - **Speak:** talk in Kannada, Konkani, Hindi, English or a mix; get a clean message in English, Hinglish or the language you spoke.
 - **Tone:** Formal, Semi-formal, Casual, Friendly or Short, switchable in the bubble.
 
@@ -32,7 +34,8 @@ Android only, built with Flutter (app screens) and Kotlin (accessibility service
 
 ## Privacy
 
-- Nothing is read until you tap the bubble. Then only the visible messages in that one chat, the contact name and your draft are sent to Google Gemini with your key.
+- Nothing is read until you tap the bubble. In Reply mode, the visible messages in that one chat, the contact name and your draft are sent to Google Gemini with your key. Rewrite sends only your draft; Speak sends only your voice clip.
+- The accessibility service still has to stay on: it only gets focus, tap and window events (not message text) to place the bubble, and it types the text you pick.
 - Voice clips are recorded only while the mic panel is open and deleted after sending.
 - Password, PIN and card fields are skipped. No chat history, no analytics, no server of its own.
 - On Gemini's free tier Google may use what you send to improve its products; a billed key avoids that.

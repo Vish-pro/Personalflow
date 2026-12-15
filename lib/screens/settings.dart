@@ -120,14 +120,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Text('You can switch tone in the bubble too; it remembers your last pick.',
                     style: t.bodySmall),
                 const SizedBox(height: 20),
-                Text('Reply language', style: t.titleMedium),
+                Text('Reply mode writes in', style: t.titleMedium),
+                Text('It still understands Kannada, Konkani and Hindi chats.', style: t.bodySmall),
                 RadioGroup<String>(
                   groupValue: s.replyLang,
                   onChanged: (v) => _save({'replyLang': v}),
                   child: const Column(
                     children: [
-                      RadioListTile(value: 'match', title: Text('Match the chat')),
                       RadioListTile(value: 'english', title: Text('English')),
+                      RadioListTile(value: 'match', title: Text('Match the chat')),
                       RadioListTile(value: 'hinglish', title: Text('Hinglish')),
                     ],
                   ),
@@ -243,6 +244,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     child: const Text('Clear'),
                   ),
                 ),
+                const SizedBox(height: 20),
+                Text('Bubble position', style: t.titleMedium),
+                Text(
+                  s.bubbleMoved
+                      ? 'The bubble stays where you dragged it.'
+                      : 'Drag the bubble anywhere; it stays there.',
+                  style: t.bodySmall,
+                ),
+                if (s.bubbleMoved)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      onPressed: () => _save({'resetBubble': true}),
+                      child: const Text('Put it back next to the text box'),
+                    ),
+                  ),
               ],
             ),
     );

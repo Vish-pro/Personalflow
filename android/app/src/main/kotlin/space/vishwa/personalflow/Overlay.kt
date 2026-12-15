@@ -38,8 +38,9 @@ class Overlay(private val ctx: Context, private val cb: Callbacks) {
     interface Callbacks {
         fun onBubbleTapped()
         fun onToneChosen(tone: Tone)
-        fun onReplies()
-        fun onComplete()
+        fun onQualityChosen(quality: String)
+        fun onReply()
+        fun onRewrite()
         fun onSpeak()
         fun onStopSpeaking()
         fun onCancelSpeaking()
@@ -54,12 +55,17 @@ class Overlay(private val ctx: Context, private val cb: Callbacks) {
 
     private var bubble: View? = null
     private var bubbleParams: WindowManager.LayoutParams? = null
-    private var manualPos: Point? = null
+    /** Where the user dragged the bubble; kept across app switches and restarts. */
+    private var manualPos: Point? = Prefs.bubblePos(ctx)?.let { Point(it.first, it.second) }
 
     private var panel: View? = null
     private lateinit var content: LinearLayout
     private lateinit var chipsRow: LinearLayout
+    private lateinit var qualityRow: LinearLayout
+    private lateinit var modeCaption: TextView
+    private val modeButtons = mutableMapOf<String, TextView>()
     private var selectedTone: Tone = Tones.all[1]
+    private var selectedQuality: String = "balanced"
     private var recordStart = 0L
 
     var isRecording = false
@@ -100,8 +106,10 @@ class Overlay(private val ctx: Context, private val cb: Callbacks) {
 
     // ---------------------------------------------------------------- bubble
 
+    /** Back to the automatic spot next to the text box. */
     fun resetBubblePosition() {
         manualPos = null
+        Prefs.setBubblePos(ctx, null)
     }
 
     fun showBubble(field: Rect) {
@@ -111,7 +119,8 @@ class Overlay(private val ctx: Context, private val cb: Callbacks) {
         val y: Int
         val m = manualPos
         if (m != null) {
-            x = m.x; y = m.y
+            // Keep a saved spot on screen even after rotation or a size change.
+            x = m.x.coerceIn(0, max(0, sw - size)); y = m.y.coerceIn(dp(24), max(dp(24), sh - size - dp(24)))
         } else {
             x = sw - size - dp(10)
             val above = field.top - size - dp(6)
@@ -138,7 +147,7 @@ class Overlay(private val ctx: Context, private val cb: Callbacks) {
                 setStroke(dp(2), Color.WHITE)
             }
             elevation = dp(6).toFloat()
-            contentDescription = "Personal Flow: suggest a reply"
+            contentDescription = "Personal Flow. Tap to open, drag to move."
         }
         val p = baseParams().apply {
             width = size; height = size
@@ -163,13 +172,18 @@ class Overlay(private val ctx: Context, private val cb: Callbacks) {
                     val dx = e.rawX - downX; val dy = e.rawY - downY
                     if (abs(dx) > dp(6) || abs(dy) > dp(6)) moved = true
                     if (moved) {
-                        p.x = (startX + dx).toInt(); p.y = (startY + dy).toInt()
+                        val (sw, sh) = screenSize()
+                        p.x = (startX + dx).toInt().coerceIn(0, max(0, sw - p.width))
+                        p.y = (startY + dy).toInt().coerceIn(0, max(0, sh - p.height))
                         safe { wm.updateViewLayout(v, p) }
                     }
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (moved) manualPos = Point(p.x, p.y) else cb.onBubbleTapped()
+                    if (moved) {
+                        manualPos = Point(p.x, p.y)
+                        Prefs.setBubblePos(ctx, p.x to p.y)
+                    } else cb.onBubbleTapped()
                     true
                 }
                 else -> false
@@ -185,10 +199,11 @@ class Overlay(private val ctx: Context, private val cb: Callbacks) {
 
     // ---------------------------------------------------------------- panel
 
-    fun showPanel(field: Rect, tone: Tone, canHideHere: Boolean) {
+    fun showPanel(field: Rect, tone: Tone, quality: String, canHideHere: Boolean) {
         hidePanel()
         hideBubble()
         selectedTone = tone
+        selectedQuality = quality
         val (sw, sh) = screenSize()
 
         val root = LinearLayout(ctx).apply {
@@ -208,6 +223,18 @@ class Overlay(private val ctx: Context, private val cb: Callbacks) {
         header.addView(linkText("  ✕  ") { cb.onClose() })
         root.addView(header)
 
+        // Mode: Reply reads the chat on screen when tapped; Rewrite uses only the typed text.
+        val actions = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        modeButtons.clear()
+        modeButtons["reply"] = actionButton("Reply") { cb.onReply() }
+        modeButtons["rewrite"] = actionButton("Rewrite") { cb.onRewrite() }
+        actions.addView(modeButtons["reply"], weighted())
+        actions.addView(modeButtons["rewrite"], weighted())
+        actions.addView(actionButton("🎙 Speak") { cb.onSpeak() }, weighted())
+        root.addView(actions, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+        modeCaption = label("", 12f, textDim).apply { setPadding(dp(2), dp(4), 0, 0) }
+        root.addView(modeCaption)
+
         // Tone chips.
         chipsRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
         val chipsScroll = HorizontalScrollView(ctx).apply {
@@ -217,18 +244,19 @@ class Overlay(private val ctx: Context, private val cb: Callbacks) {
         root.addView(chipsScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
         renderChips()
 
-        // Actions.
-        val actions = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-        actions.addView(actionButton("Replies") { cb.onReplies() }, weighted())
-        actions.addView(actionButton("Rewrite") { cb.onComplete() }, weighted())
-        actions.addView(actionButton("🎙 Speak") { cb.onSpeak() }, weighted())
-        root.addView(actions, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+        // Model switch: same presets as Settings.
+        qualityRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        root.addView(qualityRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+        renderQuality()
 
         // Results area.
         content = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         val below = field.top < sh * 0.4
         val room = if (below) sh - field.bottom - dp(40) else field.top - dp(40)
-        val scroll = MaxHeightScrollView(ctx, max(dp(190), min(dp(340), room - dp(150)))).apply {
+        val scroll = MaxHeightScrollView(ctx, max(dp(170), min(dp(320), room - dp(200)))).apply {
             isScrollbarFadingEnabled = false
             isVerticalScrollBarEnabled = true
             addView(content)
@@ -253,6 +281,45 @@ class Overlay(private val ctx: Context, private val cb: Callbacks) {
             } else false
         }
         if (safe { wm.addView(root, p) }) panel = root
+    }
+
+    /** Highlights the active mode and says what it reads. */
+    fun showMode(mode: String) {
+        if (!isPanelShowing) return
+        for ((id, b) in modeButtons) {
+            (b.background as? GradientDrawable)?.setColor(if (id == mode) accent else cardBg)
+        }
+        modeCaption.text = when (mode) {
+            "rewrite" -> "Rewrite: uses only what you typed. Doesn't read the chat."
+            "voice" -> "Speak: uses only your voice. Doesn't read the chat."
+            else -> "Reply: reads this chat now, once, and suggests replies in English."
+        }
+    }
+
+    private fun renderQuality() {
+        qualityRow.removeAllViews()
+        qualityRow.addView(label("Model ", 12f, textDim))
+        for ((id, name) in listOf("fast" to "Fast", "balanced" to "Balanced", "best" to "Best")) {
+            qualityRow.addView(chip(name, id == selectedQuality) {
+                if (selectedQuality != id && !isRecording) {
+                    selectedQuality = id
+                    renderQuality()
+                    cb.onQualityChosen(id)
+                }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) })
+        }
+    }
+
+    private fun chip(text: String, selected: Boolean, onClick: () -> Unit) = TextView(ctx).apply {
+        this.text = text
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        setTextColor(if (selected) Color.WHITE else textDim)
+        setPadding(dp(10), dp(4), dp(10), dp(4))
+        background = GradientDrawable().apply {
+            cornerRadius = dp(14).toFloat()
+            if (selected) setColor(accent) else { setColor(Color.TRANSPARENT); setStroke(dp(1), textDim) }
+        }
+        setOnClickListener { onClick() }
     }
 
     fun hidePanel() {

@@ -44,6 +44,9 @@ object Prefs {
     const val APPS = "apps"
 
     const val QUALITY = "quality"
+    const val MODE = "mode"
+    private const val BUBBLE_X = "bubbleX"
+    private const val BUBBLE_Y = "bubbleY"
 
     /** Quality presets. Balanced is the default. */
     val QUALITY_MODELS = mapOf(
@@ -86,7 +89,7 @@ object Prefs {
     fun consent(ctx: Context) = prefs(ctx).getBoolean(CONSENT, false)
     fun enabled(ctx: Context) = prefs(ctx).getBoolean(ENABLED, true)
     fun tone(ctx: Context): Tone = Tones.byId(prefs(ctx).getString(TONE, null))
-    fun replyLang(ctx: Context) = prefs(ctx).getString(REPLY_LANG, "match") ?: "match"
+    fun replyLang(ctx: Context) = prefs(ctx).getString(REPLY_LANG, "english") ?: "english"
     fun voiceLang(ctx: Context) = prefs(ctx).getString(VOICE_LANG, "english") ?: "english"
 
     fun model(ctx: Context): String {
@@ -113,6 +116,26 @@ object Prefs {
 
     fun setTone(ctx: Context, tone: Tone) = prefs(ctx).edit().putString(TONE, tone.id).apply()
 
+    /** Last mode picked in the bubble: "reply" (reads the chat on tap) or "rewrite" (typed text only). */
+    fun mode(ctx: Context): String = if (prefs(ctx).getString(MODE, "reply") == "rewrite") "rewrite" else "reply"
+    fun setMode(ctx: Context, mode: String) = prefs(ctx).edit().putString(MODE, if (mode == "rewrite") "rewrite" else "reply").apply()
+
+    fun setQuality(ctx: Context, q: String) {
+        if (q in QUALITY_MODELS) prefs(ctx).edit().putString(QUALITY, q).putString(MODEL, "").apply()
+    }
+
+    /** Where the user dragged the bubble, or null to place it next to the text box. */
+    fun bubblePos(ctx: Context): Pair<Int, Int>? {
+        val sp = prefs(ctx)
+        if (!sp.contains(BUBBLE_X) || !sp.contains(BUBBLE_Y)) return null
+        return sp.getInt(BUBBLE_X, 0) to sp.getInt(BUBBLE_Y, 0)
+    }
+    fun setBubblePos(ctx: Context, pos: Pair<Int, Int>?) {
+        val e = prefs(ctx).edit()
+        if (pos == null) e.remove(BUBBLE_X).remove(BUBBLE_Y) else e.putInt(BUBBLE_X, pos.first).putInt(BUBBLE_Y, pos.second)
+        e.apply()
+    }
+
     fun removeApp(ctx: Context, pkg: String) {
         prefs(ctx).edit().putString(APPS, apps(ctx).filter { it != pkg }.joinToString(",")).apply()
     }
@@ -135,6 +158,8 @@ object Prefs {
         "customModel" to customModel(ctx),
         APPS to apps(ctx),
         "hasKey" to (apiKey(ctx) != null),
+        MODE to mode(ctx),
+        "bubbleMoved" to (bubblePos(ctx) != null),
     )
 
     fun update(ctx: Context, values: Map<*, *>) {
@@ -150,6 +175,8 @@ object Prefs {
                     e.putString(QUALITY, v)
                     e.putString(MODEL, "") // a preset replaces any custom or fallback model
                 }
+                MODE -> if (v is String) e.putString(MODE, if (v == "rewrite") "rewrite" else "reply")
+                "resetBubble" -> if (v == true) e.remove(BUBBLE_X).remove(BUBBLE_Y)
                 APPS -> if (v is List<*>) e.putString(
                     APPS,
                     v.filterIsInstance<String>()

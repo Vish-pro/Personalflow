@@ -161,7 +161,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    'Personal Flow reads a chat only when you tap the bubble, '
+                    'Personal Flow reads a chat only when you tap Reply in the bubble, '
                     'skips password fields, and never sends a message for you. '
                     'You always press Send yourself.',
                     style: theme.textTheme.bodySmall,

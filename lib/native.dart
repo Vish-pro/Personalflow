@@ -47,12 +47,13 @@ class FlowSettings {
     required this.quality,
     required this.customModel,
     required this.apps,
+    this.bubbleMoved = false,
   });
 
   factory FlowSettings.fromMap(Map<Object?, Object?> m) => FlowSettings(
         enabled: m['enabled'] != false,
         tone: (m['tone'] as String?) ?? 'semi_formal',
-        replyLang: (m['replyLang'] as String?) ?? 'match',
+        replyLang: (m['replyLang'] as String?) ?? 'english',
         voiceLang: (m['voiceLang'] as String?) ?? 'english',
         model: (m['model'] as String?) ?? defaultModel,
         quality: (m['quality'] as String?) ?? 'balanced',
@@ -60,12 +61,14 @@ class FlowSettings {
         apps: ((m['apps'] as List<Object?>?) ?? const <Object?>[])
             .whereType<String>()
             .toList(),
+        bubbleMoved: m['bubbleMoved'] == true,
       );
 
   static const defaultModel = 'gemini-3.8-flash';
 
   final bool enabled;
   final String tone;
+  final bool bubbleMoved;
   final String replyLang;
   final String voiceLang;
   final String model;
