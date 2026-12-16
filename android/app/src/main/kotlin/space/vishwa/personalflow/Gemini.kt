@@ -13,6 +13,9 @@ open class FlowException(message: String) : Exception(message)
 /** The model name isn't served to this key (retired, renamed or never existed). */
 class ModelUnavailableException(val model: String, message: String) : FlowException(message)
 
+/** Gemini is overloaded, rate-limited or unreachable for now; the key itself may be fine. */
+class BusyException(message: String) : FlowException(message)
+
 /**
  * Minimal client for the Gemini REST API. Calls go straight from the phone to
  * Google with the user's own key; there is no Personal Flow server.
@@ -79,13 +82,14 @@ object Gemini {
             if (code !in 200..299) {
                 val msg = errorMessage(code, text, model)
                 if (code == 404) throw ModelUnavailableException(model, msg)
+                if (code == 429 || code >= 500) throw BusyException(msg)
                 throw FlowException(msg)
             }
             return extractText(text)
         } catch (e: FlowException) {
             throw e
         } catch (e: IOException) {
-            throw FlowException("Couldn't reach Gemini. Check your internet connection and try again.")
+            throw BusyException("Couldn't reach Gemini. Check your internet connection and try again.")
         } finally {
             conn.disconnect()
         }

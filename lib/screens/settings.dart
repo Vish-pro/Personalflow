@@ -61,8 +61,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       await _save({'model': typedModel});
     }
     final result = await Native.testKey(key);
-    final ok = result == 'ok' || result.startsWith('ok:');
+    final busy = result.startsWith('busy:');
+    final ok = result == 'ok' || result.startsWith('ok:') || busy;
     if (ok) {
+      // Saved even when Gemini is busy: the key itself is fine, so there's
+      // no need to keep pressing Save until Gemini answers.
       await Native.setApiKey(key);
       _key.clear();
     }
@@ -74,6 +77,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _hasKey = _hasKey || ok;
       _keyMessage = !ok
           ? result
+          : busy
+              ? 'Key saved. Gemini is busy right now, so I couldn\'t check it yet. '
+                  'You don\'t need to press Save again: Rewrite will work once Gemini '
+                  'answers, and it retries by itself.'
           : result == 'ok'
               ? 'Key saved. It works.'
               : 'Key saved. It works with ${result.substring(3)}, so I '

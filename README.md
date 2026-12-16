@@ -1,9 +1,10 @@
 # Personal Flow
 
-A floating ✦ bubble for Android that sits next to the text box in your chat apps.
+A floating ✦ bubble for Android that sits next to the text box in any app: WhatsApp, Reddit, Discord, Messages, Claude and the rest.
 
 - **Rewrite:** type your message, tap the bubble, and get 3 versions in the tone you pick. It never reads the chat.
 - **Model switch:** Fast, Balanced or Best, right in the bubble.
+- **Every app:** shows wherever you type, except password fields and banking, UPI, wallet and password apps. Hide it from any app with "Hide here".
 - **Movable bubble:** drag it anywhere; it stays there (reset it in Settings).
 - **Speak:** talk in Kannada, Konkani, Hindi, English or a mix; get a clean message in English, Hinglish or the language you spoke.
 - **Tone:** Formal, Semi-formal, Casual, Friendly or Short, switchable in the bubble.

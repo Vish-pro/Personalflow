@@ -46,6 +46,8 @@ class FlowSettings {
     required this.quality,
     required this.customModel,
     required this.apps,
+    this.allApps = true,
+    this.hidden = const [],
     this.bubbleMoved = false,
   });
 
@@ -60,6 +62,8 @@ class FlowSettings {
             .whereType<String>()
             .toList(),
         bubbleMoved: m['bubbleMoved'] == true,
+        allApps: m['allApps'] != false,
+        hidden: ((m['hidden'] as List<Object?>?) ?? const <Object?>[]).whereType<String>().toList(),
       );
 
   static const defaultModel = 'gemini-3.8-flash';
@@ -72,6 +76,8 @@ class FlowSettings {
   final String quality;
   final String customModel;
   final List<String> apps;
+  final bool allApps;
+  final List<String> hidden;
 }
 
 /// Thin wrapper over the "personalflow/native" channel in MainActivity.
@@ -138,4 +144,7 @@ const knownApps = <(String, String)>[
   ('com.microsoft.teams', 'Microsoft Teams'),
   ('com.facebook.orca', 'Messenger'),
   ('com.discord', 'Discord'),
+  ('com.reddit.frontpage', 'Reddit'),
+  ('com.anthropic.claude', 'Claude'),
+  ('com.twitter.android', 'X'),
 ];

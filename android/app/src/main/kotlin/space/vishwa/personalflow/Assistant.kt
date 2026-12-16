@@ -114,6 +114,20 @@ Good: ["I'll be a little late today, stuck in traffic.", "Running late today bec
 
     // ------------------------------------------------------------------ plumbing
 
+    /** Gemini is often briefly busy; try twice more, waiting a little, before giving up. */
+    private fun <T> withBusyRetry(block: () -> T): T {
+        var wait = 1500L
+        repeat(2) {
+            try {
+                return block()
+            } catch (e: BusyException) {
+                Thread.sleep(wait)
+                wait *= 2
+            }
+        }
+        return block()
+    }
+
     private fun threeFrom(ctx: Context, prompt: String, field: String, extra: List<String>, mine: String): List<String> {
         val schema = schema3(field, extra)
         fun once(temp: Double): List<String> {
@@ -147,7 +161,7 @@ Good: ["I'll be a little late today, stuck in traffic.", "Running late today bec
         val system = if (withSystem) SYSTEM else null
         val chosen = Prefs.model(ctx)
         val first = try {
-            return Gemini.generate(apiKey, chosen, prompt, audio, audioMime, temperature, schema, system)
+            return withBusyRetry { Gemini.generate(apiKey, chosen, prompt, audio, audioMime, temperature, schema, system) }
         } catch (e: ModelUnavailableException) {
             e
         }

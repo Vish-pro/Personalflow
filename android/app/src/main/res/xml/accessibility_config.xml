@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only focus, tap and window events: enough to know when a text box is
-     active. Window content is needed only to find that text box, read the
-     draft in it when you tap Rewrite, and type the version you pick. The
-     chat itself is never read. -->
+<!-- Focus, tap, cursor and window events: enough to know when a text box
+     is active in any app. Window content is needed only to find that text
+     box, read the draft in it when you tap Rewrite, and type the version
+     you pick. The chat itself is never read. The two extra flags let it
+     find text boxes that some apps (Discord, Reddit, React Native and
+     Compose screens) keep in other windows or mark as unimportant. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-    android:accessibilityEventTypes="typeViewFocused|typeViewClicked|typeWindowStateChanged|typeWindowsChanged"
+    android:accessibilityEventTypes="typeViewFocused|typeViewClicked|typeViewTextSelectionChanged|typeWindowStateChanged|typeWindowsChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
-    android:accessibilityFlags="flagDefault"
+    android:accessibilityFlags="flagRetrieveInteractiveWindows|flagIncludeNotImportantViews"
     android:canRetrieveWindowContent="true"
     android:notificationTimeout="100"
     android:isAccessibilityTool="false"

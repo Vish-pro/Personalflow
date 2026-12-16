@@ -41,6 +41,8 @@ object Prefs {
     const val VOICE_LANG = "voiceLang"
     const val MODEL = "model"
     const val APPS = "apps"
+    const val ALL_APPS = "allApps"
+    const val HIDDEN = "hidden"
 
     const val QUALITY = "quality"
     private const val BUBBLE_X = "bubbleX"
@@ -81,6 +83,26 @@ object Prefs {
         "com.Slack",
     )
 
+    /** Apps where the bubble never shows: payments, banking, passwords and system screens. */
+    private val NEVER_EXACT = setOf(
+        "com.android.systemui", "com.google.android.apps.nbu.paisa.user", "com.phonepe.app",
+        "net.one97.paytm", "in.org.npci.upiapp", "in.amazon.mShop.android.shopping.upi",
+        "com.sbi.lotusintouch", "com.sbi.SBIFreedomPlus", "com.csam.icici.bank.imobile",
+        "com.snapwork.hdfc", "com.axis.mobile", "com.msf.kbank.mobile",
+        "com.x8bit.bitwarden", "com.agilebits.onepassword", "com.lastpass.lpandroid",
+        "com.google.android.apps.authenticator2", "com.azure.authenticator",
+    )
+    private val NEVER_WORDS = listOf("bank", "upi", "wallet", "password", "authenticator", "keepass", "vault")
+
+    /** A real Android package name has at least one dot, like com.reddit.frontpage. */
+    fun isPackageName(s: String): Boolean =
+        s.length in 3..150 && s.matches(Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+"))
+
+    fun isSensitiveApp(pkg: String): Boolean {
+        val p = pkg.lowercase()
+        return pkg in NEVER_EXACT || NEVER_WORDS.any { p.contains(it) }
+    }
+
     fun prefs(ctx: Context): SharedPreferences =
         ctx.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
@@ -108,8 +130,14 @@ object Prefs {
 
     fun apps(ctx: Context): List<String> {
         val raw = prefs(ctx).getString(APPS, null) ?: return DEFAULT_APPS
-        return raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        return raw.split(',').map { it.trim() }.filter { isPackageName(it) }
     }
+
+    /** True (the default): show in every app except hidden and sensitive ones. False: only in [apps]. */
+    fun allApps(ctx: Context) = prefs(ctx).getBoolean(ALL_APPS, true)
+
+    fun hidden(ctx: Context): List<String> =
+        prefs(ctx).getString(HIDDEN, null)?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
 
     fun setTone(ctx: Context, tone: Tone) = prefs(ctx).edit().putString(TONE, tone.id).apply()
 
@@ -129,7 +157,12 @@ object Prefs {
         e.apply()
     }
 
+    /** "Hide here" in the bubble. */
     fun removeApp(ctx: Context, pkg: String) {
+        if (allApps(ctx)) {
+            prefs(ctx).edit().putString(HIDDEN, (hidden(ctx) + pkg).distinct().joinToString(",")).apply()
+            return
+        }
         prefs(ctx).edit().putString(APPS, apps(ctx).filter { it != pkg }.joinToString(",")).apply()
     }
 
@@ -137,7 +170,8 @@ object Prefs {
     fun isAllowed(ctx: Context, pkg: String?): Boolean {
         if (pkg == null) return false
         if (pkg == ctx.packageName) return true
-        return apps(ctx).contains(pkg)
+        if (isSensitiveApp(pkg)) return false
+        return if (allApps(ctx)) pkg !in hidden(ctx) else apps(ctx).contains(pkg)
     }
 
     fun toMap(ctx: Context): Map<String, Any> = mapOf(
@@ -149,6 +183,8 @@ object Prefs {
         QUALITY to quality(ctx),
         "customModel" to customModel(ctx),
         APPS to apps(ctx),
+        ALL_APPS to allApps(ctx),
+        HIDDEN to hidden(ctx),
         "hasKey" to (apiKey(ctx) != null),
         "bubbleMoved" to (bubblePos(ctx) != null),
     )
@@ -165,12 +201,18 @@ object Prefs {
                     e.putString(QUALITY, v)
                     e.putString(MODEL, "") // a preset replaces any custom or fallback model
                 }
+                ALL_APPS -> if (v is Boolean) e.putBoolean(ALL_APPS, v)
+                HIDDEN -> if (v is List<*>) e.putString(
+                    HIDDEN,
+                    v.filterIsInstance<String>().map { it.trim() }
+                        .filter { isPackageName(it) }.distinct().joinToString(","),
+                )
                 "resetBubble" -> if (v == true) e.remove(BUBBLE_X).remove(BUBBLE_Y)
                 APPS -> if (v is List<*>) e.putString(
                     APPS,
                     v.filterIsInstance<String>()
                         .map { it.trim() }
-                        .filter { it.matches(Regex("[A-Za-z0-9._]{3,150}")) }
+                        .filter { isPackageName(it) }
                         .distinct()
                         .joinToString(","),
                 )

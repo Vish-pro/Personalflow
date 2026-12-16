@@ -152,7 +152,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           leading: const Icon(Icons.apps),
                           title: const Text('Apps'),
                           subtitle: Text(
-                            '${_settings?.apps.length ?? 0} apps show the bubble',
+                            switch (_settings) {
+                              null => '',
+                              final st when st.allApps => st.hidden.isEmpty
+                                  ? 'Every app with a text box'
+                                  : 'Every app except ${st.hidden.length} hidden',
+                              final st => '${st.apps.length} apps show the bubble',
+                            },
                           ),
                           onTap: () => _open(const AppsScreen()),
                         ),

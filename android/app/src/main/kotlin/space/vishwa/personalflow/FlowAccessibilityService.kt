@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import android.widget.Toast
 import java.io.File
 import java.util.concurrent.Executors
@@ -73,15 +74,14 @@ class FlowAccessibilityService : AccessibilityService(), Recorder.Listener {
             overlay.hideAll()
             return
         }
-        val root = try { rootInActiveWindow } catch (e: Exception) { null }
-        val pkg = root?.packageName?.toString()
-        if (!Prefs.isAllowed(this, pkg)) {
-            if (!overlay.isRecording) overlay.hideAll()
-            return
-        }
-        val field = focusedField(root)
+        val field = findFocusedField()
         if (field == null) {
             if (!overlay.isPanelShowing) overlay.hideBubble()
+            return
+        }
+        val pkg = field.packageName?.toString()
+        if (!Prefs.isAllowed(this, pkg)) {
+            if (!overlay.isRecording) overlay.hideAll()
             return
         }
         targetPkg = pkg
@@ -89,9 +89,31 @@ class FlowAccessibilityService : AccessibilityService(), Recorder.Listener {
         if (!overlay.isPanelShowing) overlay.showBubble(Rect(fieldBounds))
     }
 
-    private fun focusedField(root: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
-        val f = try { root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) } catch (e: Exception) { null }
-        return if (f != null && f.isEditable && !f.isPassword) f else null
+    /**
+     * The text box the user is typing in, in any app. Looks in the active
+     * window first, then in the other app windows, because some apps
+     * (Discord, Reddit, chat screens built with React Native or Compose)
+     * keep the focused box in a window that isn't reported as active.
+     * Only finds the box; it doesn't look at anything else on screen.
+     */
+    private fun findFocusedField(): AccessibilityNodeInfo? {
+        val root = try { rootInActiveWindow } catch (e: Exception) { null }
+        typingBox(root)?.let { return it }
+        val all = try { windows } catch (e: Exception) { emptyList<AccessibilityWindowInfo>() }
+        for (w in all) {
+            if (w.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
+            val r = try { w.root } catch (e: Exception) { null } ?: continue
+            typingBox(r)?.let { return it }
+        }
+        return null
+    }
+
+    private fun typingBox(root: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+        if (root == null || root.packageName?.toString() == packageName && root.window?.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) return null
+        val f = try { root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) } catch (e: Exception) { null } ?: return null
+        if (f.isPassword) return null
+        val editable = f.isEditable || f.className?.toString()?.endsWith("EditText") == true
+        return if (editable) f else null
     }
 
     private fun currentDraft(field: AccessibilityNodeInfo?): String {
@@ -146,7 +168,7 @@ class FlowAccessibilityService : AccessibilityService(), Recorder.Listener {
     }
 
     private fun openPanel() {
-        val field = focusedField(try { rootInActiveWindow } catch (e: Exception) { null })
+        val field = findFocusedField()
         field?.getBoundsInScreen(fieldBounds)
         draft = currentDraft(field) // only the text box, never the chat
         overlay.showPanel(Rect(fieldBounds), Prefs.tone(this), Prefs.quality(this), canHideHere = targetPkg != packageName)
@@ -172,7 +194,7 @@ class FlowAccessibilityService : AccessibilityService(), Recorder.Listener {
             return
         }
         // The user may have typed more since the panel opened.
-        val field = focusedField(try { rootInActiveWindow } catch (e: Exception) { null })
+        val field = findFocusedField()?.takeIf { it.packageName?.toString() == targetPkg }
         if (field != null) draft = currentDraft(field)
         if (draft.isBlank()) {
             overlay.showMessage("Type your message in the box first, then tap Rewrite.")
@@ -245,7 +267,7 @@ class FlowAccessibilityService : AccessibilityService(), Recorder.Listener {
     /** Puts [text] into the text box. Falls back to paste, then to the clipboard. */
     private fun insert(text: String) {
         val root = try { rootInActiveWindow } catch (e: Exception) { null }
-        val field = focusedField(root)?.takeIf { root?.packageName?.toString() == targetPkg }
+        val field = findFocusedField()?.takeIf { it.packageName?.toString() == targetPkg }
             ?: findEditable(root)
         overlay.hidePanel()
         if (field == null) {
@@ -262,6 +284,8 @@ class FlowAccessibilityService : AccessibilityService(), Recorder.Listener {
                 putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, text.length)
             }
             field.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, sel)
+            // Some apps accept the action but ignore it; check and fall back to paste.
+            main.postDelayed({ verifyInserted(field, text) }, 250)
         } else {
             copy(text)
             field.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
@@ -270,6 +294,23 @@ class FlowAccessibilityService : AccessibilityService(), Recorder.Listener {
             }
         }
         main.postDelayed(evaluate, 300)
+    }
+
+    private fun verifyInserted(field: AccessibilityNodeInfo, text: String) {
+        val now = try { if (field.refresh()) field.text?.toString() else null } catch (e: Exception) { null }
+        if (now != null && now.contains(text.trim().take(40))) return
+        copy(text)
+        val len = now?.length ?: 0
+        if (len > 0) {
+            val all = Bundle().apply {
+                putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, 0)
+                putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, len)
+            }
+            field.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, all)
+        }
+        if (!field.performAction(AccessibilityNodeInfo.ACTION_PASTE)) {
+            toast("Copied. Long-press the text box and choose Paste.")
+        }
     }
 
     private fun findEditable(root: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
