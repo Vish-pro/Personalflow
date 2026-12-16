@@ -65,6 +65,14 @@ object Prefs {
         "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-flash-lite-latest",
     )
 
+    /**
+     * Tried in order when the chosen model is at a usage limit (HTTP 429).
+     * Lightest first, because those get the most free requests.
+     */
+    val QUOTA_FALLBACK_MODELS = listOf(
+        "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-flash-lite-latest", "gemini-3.5-flash",
+    )
+
     /** Model names that earlier versions saved automatically; they now follow the quality preset. */
     private val OLD_DEFAULTS = setOf(
         "gemini-2.5-flash-lite", "gemini-2.0-flash-lite", "gemini-1.5-flash",

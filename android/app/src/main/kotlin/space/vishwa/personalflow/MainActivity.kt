@@ -98,6 +98,9 @@ class MainActivity : FlutterActivity() {
                 Assistant.testKey(this, k)
             } catch (e: BusyException) {
                 "busy:" + (e.message ?: "Gemini is busy.")
+            } catch (e: QuotaException) {
+                // Google checks the key before the limit, so the key is good.
+                "quota:" + (e.message ?: "Gemini usage limit reached.")
             } catch (e: FlowException) {
                 e.message ?: "That key didn't work."
             } catch (e: Exception) {

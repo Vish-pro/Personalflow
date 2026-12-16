@@ -135,11 +135,9 @@ Good: ["I'll be a little late today, stuck in traffic.", "Running late today bec
             val arr = json.optJSONArray(field) ?: throw FlowException("Gemini's answer was garbled. Try again.")
             return (0 until arr.length()).map { arr.optString(it) }
         }
-        var out = ReplyCleaner.clean(once(0.9), mine)
-        if (out.size < 3) {
-            val more = runCatching { ReplyCleaner.clean(once(1.0), mine) }.getOrDefault(emptyList())
-            out = ReplyCleaner.clean(out + more, mine)
-        }
+        // One request per tap: a second call for a missing third option cost
+        // free-tier quota for little gain.
+        val out = ReplyCleaner.clean(once(0.9), mine)
         if (out.isEmpty()) throw FlowException("Gemini had no suggestions. Try again.")
         return out.take(3)
     }
@@ -160,22 +158,41 @@ Good: ["I'll be a little late today, stuck in traffic.", "Running late today bec
     ): String {
         val system = if (withSystem) SYSTEM else null
         val chosen = Prefs.model(ctx)
-        val first = try {
-            return withBusyRetry { Gemini.generate(apiKey, chosen, prompt, audio, audioMime, temperature, schema, system) }
+        fun call(m: String) = Gemini.generate(apiKey, m, prompt, audio, audioMime, temperature, schema, system)
+        val first: FlowException = try {
+            // Only overload (503) and network errors are retried; a 429 is a usage limit.
+            return withBusyRetry { call(chosen) }
         } catch (e: ModelUnavailableException) {
             e
+        } catch (e: QuotaException) {
+            e
         }
-        for (m in Prefs.FALLBACK_MODELS) {
+        val quota = first as? QuotaException
+        // At a usage limit, go to the light models first: they have the largest free allowance.
+        val order = if (quota != null) Prefs.QUOTA_FALLBACK_MODELS else Prefs.FALLBACK_MODELS
+        for (m in order) {
             if (m == chosen) continue
             try {
-                val out = Gemini.generate(apiKey, m, prompt, audio, audioMime, temperature, schema, system)
-                Prefs.setModel(ctx, m)
+                val out = call(m)
+                // Keep the switch when the old model can't work for this key at all;
+                // a daily or per-minute limit passes, so the chosen model stays.
+                if (quota == null || quota.info.kind == QuotaKind.NO_FREE_TIER) Prefs.setModel(ctx, m)
                 return out
             } catch (_: ModelUnavailableException) {
+            } catch (_: QuotaException) {
             }
         }
+        val tried = order.filter { it != chosen }.joinToString()
+        if (quota != null) {
+            throw QuotaException(
+                chosen,
+                (quota.message ?: "") + "\n\nI also tried $tried, and none had free requests left. " +
+                    "Your limits are on the Rate limit page in AI Studio.",
+                quota.info,
+            )
+        }
         throw FlowException(
-            (first.message ?: "") + "\n\nI also tried ${Prefs.FALLBACK_MODELS.joinToString()}, and none is open to this key.",
+            (first.message ?: "") + "\n\nI also tried $tried, and none is open to this key.",
         )
     }
 }
